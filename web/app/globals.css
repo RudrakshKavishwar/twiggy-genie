@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;1,600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;1,600&display=swap');
 
 .history-section { margin-top:34px; }.history-list { display:grid; gap:12px; }
 .history-card { width:100%; display:grid; grid-template-columns:56px minmax(0,1fr) auto; align-items:center; gap:16px; padding:18px; border:1px solid var(--line); border-radius:17px; background:#fff; color:var(--ink); text-align:left; box-shadow:0 5px 20px #2b0f3a08; transition:transform .2s,box-shadow .2s,border-color .2s; }
@@ -68,3 +68,18 @@ button:focus-visible,input:focus-visible,select:focus-visible { outline:3px soli
   .app-shell:has(.mobile-cart-bar) .main-area { padding-bottom:75px; }
   .app-shell:has(.mobile-cart-bar) .cart-panel { padding-bottom:85px; }
 }
+
+/* Bold sans headlines and a contrasting italic serif accent, like the reference. */
+.welcome-copy h1,.auth-heading h1,.onboard-section h2,.topbar h1,.home-hero h2,
+.section-row h2,.page-intro h2,.restaurant-hero h2,.menu-heading h2,.cart-heading h2,
+.cart-empty h3,.chat-empty h2,.checkout-card h2 {
+  font-family:'DM Sans',Arial,sans-serif;
+  font-weight:800;
+  letter-spacing:-.045em;
+}
+.welcome-copy h1 em,.home-hero h2 em,.onboard-section h2 em {
+  font-family:'Playfair Display',Georgia,serif;
+  font-weight:600;
+  letter-spacing:-.055em;
+}
+.brand,.welcome-logo { font-weight:800; }
