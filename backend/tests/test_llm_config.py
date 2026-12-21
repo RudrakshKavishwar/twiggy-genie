@@ -15,11 +15,11 @@ def test_openrouter_requires_its_key(monkeypatch):
 
 def test_openrouter_model_binds_tools(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "openrouter")
-    monkeypatch.setenv("LLM_MODEL", "openai/gpt-oss-20b:free")
+    monkeypatch.setenv("LLM_MODEL", "nvidia/nemotron-3.5-lightning:free")
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.delenv("LLM_API_KEY", raising=False)
     model = create_model()
-    assert model.model == "openai/gpt-oss-20b:free"
+    assert model.model == "nvidia/nemotron-3.5-lightning:free"
     bound = model.bind_tools([{
         "type": "function",
         "function": {"name": "ping", "description": "Ping", "parameters": {"type": "object", "properties": {}}},

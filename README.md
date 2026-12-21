@@ -155,11 +155,11 @@ Genie calls the seven model-visible MCP commerce tools through Streamable HTTP u
 
 ### Configure the language model
 
-Install the updated `backend/requirements.txt`, then edit the private `.env` file. The example now selects [OpenRouter's free gpt-oss-20b model](https://openrouter.ai/openai/gpt-oss-20b:free), which supports tool calls but has free-tier rate limits. Create a key in [OpenRouter settings](https://openrouter.ai/settings/keys) and set:
+Install the updated `backend/requirements.txt`, then edit the private `.env` file. The example selects [OpenRouter's free Nemotron 3.5 Lightning model](https://openrouter.ai/nvidia/nemotron-3.5-lightning:free), whose tool calling was checked with a live request. Free-tier limits still apply. Create a key in [OpenRouter settings](https://openrouter.ai/settings/keys) and set:
 
 ```dotenv
 LLM_PROVIDER=openrouter
-LLM_MODEL=openai/gpt-oss-20b:free
+LLM_MODEL=nvidia/nemotron-3.5-lightning:free
 OPENROUTER_API_KEY=paste-your-key-here
 MCP_URL=http://127.0.0.1:8000/mcp
 ```

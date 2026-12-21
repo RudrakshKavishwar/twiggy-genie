@@ -40,6 +40,6 @@ def create_model() -> ToolModel:
         key = key or os.getenv("OPENROUTER_API_KEY")
         if not key:
             raise RuntimeError("Configure OPENROUTER_API_KEY")
-        return ChatOpenRouter(model=model or "openai/gpt-oss-20b:free", api_key=key,
+        return ChatOpenRouter(model=model or "nvidia/nemotron-3.5-lightning:free", api_key=key,
                               temperature=0, max_tokens=1200, max_retries=0, timeout=35)
     raise RuntimeError("Unsupported LLM_PROVIDER")
