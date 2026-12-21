@@ -161,6 +161,7 @@ Install the updated `backend/requirements.txt`, then edit the private `.env` fil
 LLM_PROVIDER=openrouter
 LLM_MODEL=nvidia/nemotron-3.5-lightning:free
 OPENROUTER_API_KEY=paste-your-key-here
+OPENROUTER_MAX_TOKENS=500
 MCP_URL=http://127.0.0.1:8000/mcp
 ```
 

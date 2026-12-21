@@ -2,6 +2,7 @@
 
 import pytest
 import asyncio
+import json
 import httpx
 from langchain_core.messages import HumanMessage
 
@@ -35,7 +36,9 @@ def test_openrouter_parses_tool_call_without_network(monkeypatch):
     def respond(request: httpx.Request) -> httpx.Response:
         assert request.headers["Authorization"] == "Bearer test-key"
         assert request.url.path == "/api/v1/chat/completions"
-        assert request.read().decode().count('"ping"') >= 1
+        payload = json.loads(request.read())
+        assert payload["max_tokens"] == 500
+        assert payload["tools"][0]["function"]["name"] == "ping"
         return httpx.Response(200, json={"choices": [{"message": {
             "content": None, "tool_calls": [{"id": "call-1", "function": {
                 "name": "ping", "arguments": "{}"}}]}}],

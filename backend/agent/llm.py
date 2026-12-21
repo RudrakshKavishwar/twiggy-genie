@@ -35,7 +35,8 @@ class OpenRouterBound:
 
     async def ainvoke(self, messages: Sequence[BaseMessage]) -> AIMessage:
         payload = {"model": self.model, "messages": convert_to_openai_messages(messages),
-                   "tools": self.tools, "temperature": 0, "max_tokens": 1200}
+                   "tools": self.tools, "temperature": 0,
+                   "max_tokens": max(200, int(os.getenv("OPENROUTER_MAX_TOKENS", "500")))}
         async with httpx.AsyncClient(timeout=35) as client:
             response = await client.post("https://openrouter.ai/api/v1/chat/completions",
                                          headers={"Authorization": f"Bearer {self.key}"}, json=payload)
