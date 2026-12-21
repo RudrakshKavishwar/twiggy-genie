@@ -155,16 +155,16 @@ Genie calls the seven model-visible MCP commerce tools through Streamable HTTP u
 
 ### Configure the language model
 
-Edit the existing private .env file. The default provider is Groq with openai/gpt-oss-20b, which is listed in Groq's [free-plan rate limits](https://console.groq.com/docs/rate-limits). Obtain a key from the [Groq console](https://console.groq.com/keys) and set:
+Install the updated `backend/requirements.txt`, then edit the private `.env` file. The example now selects [OpenRouter's free gpt-oss-20b model](https://openrouter.ai/openai/gpt-oss-20b:free), which supports tool calls but has free-tier rate limits. Create a key in [OpenRouter settings](https://openrouter.ai/settings/keys) and set:
 
 ```dotenv
-LLM_PROVIDER=groq
-LLM_MODEL=openai/gpt-oss-20b
-GROQ_API_KEY=your-key-here
+LLM_PROVIDER=openrouter
+LLM_MODEL=openai/gpt-oss-20b:free
+OPENROUTER_API_KEY=paste-your-key-here
 MCP_URL=http://127.0.0.1:8000/mcp
 ```
 
-Alternatively, set LLM_PROVIDER=gemini, LLM_MODEL=gemini-3.8-flash, and GOOGLE_API_KEY (or GEMINI_API_KEY) from [Google AI Studio](https://aistudio.google.com/apikey). LLM_API_KEY can supply the selected provider's key instead. Keep all keys in .env. Model requests are limited to the seven advertised tool definitions and at most eight actual MCP calls per chat turn. Per-minute 429s are retried up to `LLM_RETRY_ATTEMPTS` (default 3), respecting `Retry-After` up to `LLM_RETRY_MAX_WAIT_SECONDS` (default 45). Daily limits are reported without retries. Provider errors remain recoverable chat responses with a safe error category in the event trace.
+Groq remains available with `LLM_PROVIDER=groq`, `LLM_MODEL=openai/gpt-oss-20b`, and `GROQ_API_KEY`. Gemini remains available with `LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-3.8-flash`, and `GOOGLE_API_KEY` (or `GEMINI_API_KEY`). `LLM_API_KEY` can supply the selected provider's key instead. Keep all keys in `.env`. Model requests are limited to the seven advertised tool definitions and at most eight actual MCP calls per chat turn. Per-minute 429s are retried up to `LLM_RETRY_ATTEMPTS` (default 3), respecting `Retry-After` up to `LLM_RETRY_MAX_WAIT_SECONDS` (default 45). Daily limits are reported without retries. Provider errors remain recoverable chat responses with a safe error category in the event trace.
 
 Restart the backend after editing .env or installing updated requirements. The MCP_URL must point to the same running backend's /mcp endpoint. For local development this defaults to http://127.0.0.1:8000/mcp. Change the port in MCP_URL if the server listens elsewhere.
 

@@ -34,4 +34,12 @@ def create_model() -> ToolModel:
             raise RuntimeError("Configure GOOGLE_API_KEY or GEMINI_API_KEY")
         return ChatGoogleGenerativeAI(model=model or "gemini-3.8-flash", api_key=key, temperature=0,
                                       max_output_tokens=1200, max_retries=0, timeout=35)
+    if provider == "openrouter":
+        from langchain_openrouter import ChatOpenRouter
+
+        key = key or os.getenv("OPENROUTER_API_KEY")
+        if not key:
+            raise RuntimeError("Configure OPENROUTER_API_KEY")
+        return ChatOpenRouter(model=model or "openai/gpt-oss-20b:free", api_key=key,
+                              temperature=0, max_tokens=1200, max_retries=0, timeout=35)
     raise RuntimeError("Unsupported LLM_PROVIDER")
