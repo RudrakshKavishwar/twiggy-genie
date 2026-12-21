@@ -1,233 +1,69 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ArrowRight, ArrowUpRight, Check, ChevronDown, CircleHelp, Clock3, LogOut, MapPin,
-  MessageCircle, Send, Settings2, ShoppingBag, Sparkles, UtensilsCrossed, X, Plus, Zap, Leaf, Flame, Salad } from "lucide-react";
-import { Cart, Order, Profile, request, streamChat, StreamEvent } from "../components/api";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Clock3, Compass, Crosshair, Flame, Leaf, LogOut, MapPin, MessageCircle, Minus, Navigation, Plus, Search, Send, Settings2, ShoppingBag, Sparkles, Star, Store, Utensils, X, Zap } from "lucide-react";
+import { Cart, Dish, Menu, Order, Profile, Restaurant, request, streamChat, StreamEvent } from "../components/api";
 
 const cities = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 const cityCenters: Record<string, [number, number]> = { Bengaluru: [12.9716, 77.5946], Mumbai: [19.076, 72.8777], Delhi: [28.6139, 77.209], Hyderabad: [17.385, 78.4867], Chennai: [13.0827, 80.2707], Pune: [18.5204, 73.8567] };
 const allergens = ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish"];
 const blank: Profile = { city: "Bengaluru", lat: 12.9716, lng: 77.5946, diet: "veg", allergens: [], budget: 500 };
-
-type Message = { role: "user" | "assistant"; text: string; trace?: StreamEvent[] };
-type Screen = "chat" | "profile" | "orders";
 const money = (value: number) => `₹${value.toLocaleString("en-IN")}`;
 const label = (value: string) => value.replaceAll("_", " ");
+type Message = { role: "user" | "assistant"; text: string; trace?: StreamEvent[] };
+type Screen = "home" | "chat" | "restaurants" | "restaurant" | "orders" | "profile";
 
-function ProfileFields({ value, onChange }: { value: Profile; onChange: (p: Profile) => void }) {
-  const update = (field: keyof Profile, next: string | number | string[]) => onChange({ ...value, [field]: next });
-  return <div className="profile-fields">
-    <div className="form-grid">
-      <label>City<select value={value.city} onChange={e => { const city = e.target.value; onChange({ ...value, city, lat: cityCenters[city][0], lng: cityCenters[city][1] }); }}>{cities.map(city => <option key={city}>{city}</option>)}</select></label>
-      <label>Diet<select value={value.diet} onChange={e => update("diet", e.target.value)}><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option><option value="nonveg">Non-vegetarian</option></select></label>
-      <label>Latitude<input type="number" step="any" min="-90" max="90" required value={value.lat} onChange={e => update("lat", Number(e.target.value))}/></label>
-      <label>Longitude<input type="number" step="any" min="-180" max="180" required value={value.lng} onChange={e => update("lng", Number(e.target.value))}/></label>
-      <label>Default budget (₹)<input type="number" min="1" required value={value.budget} onChange={e => update("budget", Number(e.target.value))}/></label>
-    </div>
-    <fieldset><legend>Allergens to avoid</legend><div className="allergen-grid">{allergens.map(a =>
-      <label className="check" key={a}><input type="checkbox" checked={value.allergens.includes(a)}
-        onChange={e => update("allergens", e.target.checked ? [...value.allergens, a] : value.allergens.filter(x => x !== a))}/>{label(a)}</label>)}</div></fieldset>
-    <p className="helper">Coordinates start at the city centre. Update them to your delivery location for an accurate ETA.</p>
-  </div>;
+function artFor(cuisine: string) { const c = cuisine.toLowerCase(); return c.includes("south") ? "art-lime" : c.includes("chinese") ? "art-coral" : c.includes("cafe") ? "art-plum" : c.includes("dessert") ? "art-peach" : c.includes("north") || c.includes("indian") ? "art-saffron" : "art-indigo"; }
+function Progress({ step, total }: { step: number; total: number }) { return <div className="progress-wrap"><div className="progress-label"><span>STEP {step} OF {total}</span><span>{Math.round(step / total * 100)}%</span></div><div className="progress"><i style={{ width: `${step / total * 100}%` }}/></div></div>; }
+
+function PreferenceStep({ profile, setProfile }: { profile: Profile; setProfile: (p: Profile) => void }) {
+  const diets = [{ id: "veg", icon: <Leaf size={20}/>, title: "Vegetarian", text: "Fresh, plant-forward picks" }, { id: "jain", icon: <Sparkles size={20}/>, title: "Jain", text: "Jain-friendly, no root veg" }, { id: "eggetarian", icon: <Sparkles size={20}/>, title: "Eggetarian", text: "Vegetarian plus egg" }, { id: "nonveg", icon: <Flame size={20}/>, title: "Non-vegetarian", text: "Anything that fits" }];
+  const update = (field: keyof Profile, value: string | number | string[]) => setProfile({ ...profile, [field]: value });
+  return <div className="onboard-section"><p className="section-eyebrow">YOUR FOOD VIBE</p><h2>How should Genie<br/><em>look out for you?</em></h2><p className="subcopy">These preferences shape every suggestion and order.</p><div className="radio-cards">{diets.map(d => <button key={d.id} className={profile.diet === d.id ? "radio-card selected" : "radio-card"} onClick={() => update("diet", d.id)}><span className="icon-orb">{d.icon}</span><span><b>{d.title}</b><small>{d.text}</small></span>{profile.diet === d.id && <Check size={17}/>}</button>)}</div><p className="field-title">Anything to avoid?</p><div className="chips">{allergens.map(a => <button key={a} className={profile.allergens.includes(a) ? "chip selected" : "chip"} onClick={() => update("allergens", profile.allergens.includes(a) ? profile.allergens.filter(x => x !== a) : [...profile.allergens, a])}>{label(a)}</button>)}</div><p className="field-title">Your usual budget</p><div className="budget-chips">{[300, 500, 800, 1200].map(value => <button key={value} className={profile.budget === value ? "budget-chip selected" : "budget-chip"} onClick={() => update("budget", value)}>{money(value)}</button>)}</div></div>;
 }
 
-function Auth({ onAuth }: { onAuth: (token: string) => void }) {
-  const [signup, setSignup] = useState(false);
-  const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [phone, setPhone] = useState("");
-  const [otp, setOtp] = useState("");
-  const [challengeId, setChallengeId] = useState("");
-  const [demoOtp, setDemoOtp] = useState("");
-  const [pin, setPin] = useState("");
-  const [name, setName] = useState("");
-  const [profile, setProfile] = useState<Profile>(blank);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function submit(event: React.FormEvent) {
-    event.preventDefault(); setError(""); setBusy(true);
-    try {
-      if (step === 1) {
-        const data = await request<{ challenge_id: string; demo: boolean; demo_otp?: string }>("/auth/otp/request", undefined, {
-          method: "POST", body: JSON.stringify({ phone, purpose: signup ? "signup" : "login" }),
-        });
-        setChallengeId(data.challenge_id); setDemoOtp(data.demo_otp || ""); setStep(2); return;
-      }
-      if (step === 2) {
-        await request("/auth/otp/verify", undefined, { method: "POST", body: JSON.stringify({ challenge_id: challengeId, otp }) });
-        setStep(3); return;
-      }
-      const data = await request<{ token: string }>(signup ? "/auth/signup" : "/auth/login", undefined, {
-        method: "POST", body: JSON.stringify(signup
-          ? { phone, challenge_id: challengeId, pin, name, profile }
-          : { phone, challenge_id: challengeId, pin }),
-      });
-      onAuth(data.token);
-    } catch (e) { setError(e instanceof Error ? e.message : "Unable to sign in."); }
-    finally { setBusy(false); }
-  }
-  function switchMode() { setSignup(!signup); setStep(1); setPhone(""); setOtp(""); setChallengeId(""); setDemoOtp(""); setPin(""); setName(""); setError(""); }
-  return <main className="auth-page"><div className="auth-brand"><span className="brand-icon"><Sparkles size={21}/></span><strong>twiggy<span>genie</span></strong></div>
-    <section className="auth-card"><div className="eyebrow"><span className="dot"/> YOUR TABLE IS READY</div>
-      <h1>{signup ? "Good food starts here." : "Welcome back."}</h1>
-      <p>{step === 1 ? "Enter your Indian mobile number to get a one-time code." : step === 2 ? "Verify the code we sent to your phone." : signup ? "Choose your PIN and tell Genie what you like." : "Enter your 6-digit PIN to continue."}</p>
-      <form onSubmit={submit} className="auth-form">
-        {step === 1 && <label>Indian mobile number<input type="tel" inputMode="numeric" autoComplete="tel" required value={phone} onChange={e => setPhone(e.target.value)} placeholder="98765 43210"/></label>}
-        {step === 2 && <><label>One-time password<input type="text" inputMode="numeric" autoComplete="one-time-code" required minLength={6} maxLength={6} value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ""))} placeholder="6 digits"/></label>{demoOtp && <p className="demo-otp" role="status">DEMO OTP: <strong>{demoOtp}</strong> (shown for local testing)</p>}</>}
-        {step === 3 && <><label>6-digit PIN<input type="password" inputMode="numeric" autoComplete="new-password" required minLength={6} maxLength={6} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ""))} placeholder="••••••"/></label>{signup && <><label>Your name<input type="text" autoComplete="name" required value={name} onChange={e => setName(e.target.value)} placeholder="What should Genie call you?"/></label><ProfileFields value={profile} onChange={setProfile}/></>}</>}
-        {error && <p className="error" role="alert">{error}</p>}
-        <button className="button-primary wide" disabled={busy}>{busy ? "One moment..." : step === 1 ? "Send OTP" : step === 2 ? "Verify OTP" : signup ? "Create account" : "Sign in"} <ArrowRight size={16}/></button>
-      </form>
-      {step > 1 && <button className="auth-back" onClick={() => { setStep(step === 3 ? 2 : 1); setError(""); }}>← Back</button>}
-      <div className="auth-switch">{signup ? "Already have an account?" : "New to Twiggy Genie?"} <button onClick={switchMode}>{signup ? "Sign in" : "Create an account"}</button></div>
-    </section><p className="auth-footer">A little help for your next great meal.</p>
-  </main>;
+function AddressStep({ profile, setProfile, locate, locating }: { profile: Profile; setProfile: (p: Profile) => void; locate: () => void; locating: boolean }) { return <div className="onboard-section"><p className="section-eyebrow">DELIVERY ADDRESS</p><h2>Where should<br/><em>good food land?</em></h2><p className="subcopy">Use your location for a better ETA, or choose your city manually.</p><button className="location-button" onClick={locate} disabled={locating}><Crosshair size={18}/>{locating ? "Finding you..." : "Use my current location"}<span>⌁</span></button><label className="field-label">City<select value={profile.city} onChange={e => { const city = e.target.value; setProfile({ ...profile, city, lat: cityCenters[city][0], lng: cityCenters[city][1] }); }}>{cities.map(city => <option key={city}>{city}</option>)}</select></label><div className="coord-grid"><label className="field-label">Latitude<input type="number" step="any" value={profile.lat} onChange={e => setProfile({ ...profile, lat: Number(e.target.value) })}/></label><label className="field-label">Longitude<input type="number" step="any" value={profile.lng} onChange={e => setProfile({ ...profile, lng: Number(e.target.value) })}/></label></div><p className="privacy-note"><Navigation size={14}/> Location is used only to estimate delivery time.</p></div>; }
+
+function Welcome({ onStart }: { onStart: (signup: boolean) => void }) { return <main className="welcome-screen"><div className="welcome-glow glow-one"/><div className="welcome-glow glow-two"/><header className="welcome-logo"><span><Sparkles size={20}/></span> twiggy<strong>genie</strong></header><div className="welcome-art"><div className="plate"><span>✦</span><Utensils size={42}/></div></div><section className="welcome-copy"><p className="section-eyebrow light">YOUR FOOD COMPANION</p><h1>Good food.<br/><em>Great mood.</em></h1><p>Tell Genie what you&apos;re craving. We&apos;ll find a delicious, safe match in your city.</p><div className="welcome-actions"><button className="button orange" onClick={() => onStart(true)}>Create your table <ArrowRight size={17}/></button><button className="button ghost" onClick={() => onStart(false)}>Log in <ArrowRight size={17}/></button></div><small className="demo-note">Phone number sign-in · Secure OTP · Your preferences, always respected</small></section></main>; }
+
+function Auth({ signup, onAuth, onBack }: { signup: boolean; onAuth: (token: string) => void; onBack: () => void }) {
+  const total = signup ? 6 : 3; const [step, setStep] = useState(1); const [phone, setPhone] = useState(""); const [otp, setOtp] = useState(""); const [challengeId, setChallengeId] = useState(""); const [demoOtp, setDemoOtp] = useState(""); const [pin, setPin] = useState(""); const [name, setName] = useState(""); const [profile, setProfile] = useState<Profile>(blank); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [locating, setLocating] = useState(false);
+  async function locate() { if (!navigator.geolocation) { setError("Location is unavailable. Choose a city below."); return; } setLocating(true); setError(""); navigator.geolocation.getCurrentPosition(async position => { const lat = position.coords.latitude; const lng = position.coords.longitude; try { const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`, { headers: { Accept: "application/json" } }); const data = await response.json(); const raw = String(data?.address?.city || data?.address?.town || "").toLowerCase(); const city = cities.find(c => raw.includes(c.toLowerCase()) || (c === "Bengaluru" && raw.includes("bangalore"))); setProfile({ ...profile, lat, lng, ...(city ? { city } : {}) }); if (!city) setError("Choose one of Genie’s six supported cities."); } catch { setProfile({ ...profile, lat, lng }); setError("Could not find the city. Choose it manually."); } setLocating(false); }, () => { setLocating(false); setError("Location permission was denied. Choose your city manually."); }); }
+  async function next(event: React.FormEvent) { event.preventDefault(); setBusy(true); setError(""); try { if (step === 1) { const d = await request<{ challenge_id: string; demo_otp?: string }>("/auth/otp/request", undefined, { method: "POST", body: JSON.stringify({ phone, purpose: signup ? "signup" : "login" }) }); setChallengeId(d.challenge_id); setDemoOtp(d.demo_otp || ""); setStep(2); return; } if (step === 2) { await request("/auth/otp/verify", undefined, { method: "POST", body: JSON.stringify({ challenge_id: challengeId, otp }) }); setStep(3); return; } if (!signup && step === 3) { const d = await request<{ token: string }>("/auth/login", undefined, { method: "POST", body: JSON.stringify({ phone, challenge_id: challengeId, pin }) }); onAuth(d.token); return; } if (signup && step === 3) { setStep(4); return; } if (signup && step === 4) { setStep(5); return; } if (signup && step === 5) { setStep(6); return; } const d = await request<{ token: string }>("/auth/signup", undefined, { method: "POST", body: JSON.stringify({ phone, challenge_id: challengeId, pin, name, profile }) }); onAuth(d.token); } catch (e) { setError(e instanceof Error ? e.message : "We couldn’t continue."); } finally { setBusy(false); } }
+  const title = step === 1 ? "Your number, please." : step === 2 ? "Check your messages." : !signup ? "Enter your PIN." : step === 3 ? "Make it personal." : step === 4 ? "What should we call you?" : step === 5 ? "Set your food rules." : "One last detail.";
+  return <main className="auth-screen"><header className="auth-top"><button className="back-button" onClick={step === 1 ? onBack : () => setStep(step - 1)}><ArrowLeft size={18}/> Back</button><span className="welcome-logo dark"><Sparkles size={16}/> twiggy<strong>genie</strong></span></header><section className="auth-panel"><Progress step={step} total={total}/><div className="auth-heading"><span className="step-kicker">{signup ? "LET&apos;S SET UP YOUR TABLE" : "WELCOME BACK"}</span><h1>{title}</h1><p>{step === 1 ? "We&apos;ll send a one-time code to verify it&apos;s you." : step === 2 ? "Enter the six-digit code to keep going." : !signup ? "Your PIN stays private and locks after five wrong tries." : step === 3 ? "Choose a six-digit PIN for quick, safe sign-in." : step === 4 ? "A name makes every chat feel a little warmer." : step === 5 ? "Genie will never loosen these restrictions." : "We&apos;ll use this to calculate a more accurate ETA."}</p></div><form onSubmit={next} className="auth-form">{step === 1 && <label className="field-label">Indian mobile number<input autoFocus type="tel" inputMode="numeric" required value={phone} onChange={e => setPhone(e.target.value)} placeholder="98765 43210"/></label>}{step === 2 && <><label className="field-label">One-time password<input autoFocus inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} required value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ""))} placeholder="• • • • • •"/></label>{demoOtp && <div className="demo-otp"><span>DEMO OTP</span><b>{demoOtp}</b><small>Shown for local testing</small></div>}</>}{signup && step === 3 && <label className="field-label">Six-digit PIN<input autoFocus type="password" inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} required value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ""))} placeholder="• • • • • •"/></label>}{signup && step === 4 && <label className="field-label">Your name<input autoFocus required value={name} onChange={e => setName(e.target.value)} placeholder="What should Genie call you?"/></label>}{signup && step === 5 && <PreferenceStep profile={profile} setProfile={setProfile}/>} {signup && step === 6 && <AddressStep profile={profile} setProfile={setProfile} locate={locate} locating={locating}/>} {error && <p className="error" role="alert">{error}</p>}<button className="button orange wide" disabled={busy}>{busy ? "One moment..." : step === 1 ? "Send OTP" : step === 2 ? "Verify OTP" : !signup ? "Log in" : step === 6 ? "Create my table" : "Continue"}<ArrowRight size={17}/></button></form></section></main>;
 }
+
+function RestaurantCard({ restaurant, onOpen }: { restaurant: Restaurant; onOpen: () => void }) { return <button className="restaurant-card" onClick={onOpen}><div className={`card-art ${artFor(restaurant.cuisine)}`}><span>{restaurant.cuisine}</span>{!restaurant.is_open && <b className="closed-badge">Closed</b>}<Store size={27}/></div><div className="card-body"><div className="card-title"><h3>{restaurant.name}</h3><span><Star size={13} fill="currentColor"/> {restaurant.rating.toFixed(1)}</span></div><p>{restaurant.cuisine} · {restaurant.open_hours}</p>{restaurant.dishes?.[0] && <small>Try {restaurant.dishes[0].name} · {money(restaurant.dishes[0].price)}</small>}</div></button>; }
+function DishCard({ dish, add, quantity = 0, onMinus, onPlus }: { dish: Dish; add: () => void; quantity?: number; onMinus?: () => void; onPlus?: () => void }) { return <div className="dish-card"><div className={`dish-art ${dish.veg_type === "veg" ? "dish-green" : "dish-warm"}`}><Utensils size={22}/><span>{dish.veg_type}</span></div><div className="dish-info"><div className="dish-top"><h3>{dish.name}</h3><b>{money(dish.price)}</b></div><p>Spice {dish.spice_level}/5 · {dish.prep_minutes} min</p><div className="dish-actions">{quantity > 0 ? <div className="qty"><button onClick={onMinus}><Minus size={14}/></button><b>{quantity}</b><button onClick={onPlus}><Plus size={14}/></button></div> : <button className="add-dish" onClick={add}>Add <Plus size={14}/></button>}</div></div></div>; }
+function CartPanel({ cart, onChange }: { cart: Cart | null; onChange: (dishId: string, quantity: number) => void }) { return <aside className="cart-panel"><div className="panel-kicker">YOUR ORDER</div><div className="cart-heading"><h2>Current cart</h2><span>{cart?.items.reduce((n, i) => n + i.quantity, 0) || 0}</span></div>{cart?.items.length ? <><div className="cart-restaurant"><Store size={15}/> {cart.restaurant_name}</div><div className="cart-items">{cart.items.map(item => <div className="cart-line" key={item.dish_id}><div><b>{item.name}</b><small>{money(item.price)} · spice {item.spice_level}/5</small></div><div className="qty mini"><button onClick={() => onChange(item.dish_id, item.quantity - 1)}><Minus size={12}/></button><b>{item.quantity}</b><button onClick={() => onChange(item.dish_id, item.quantity + 1)}><Plus size={12}/></button></div></div>)}</div><div className="cart-total"><span>Total</span><strong>{money(cart.total)}</strong></div>{cart.eta_minutes !== null && <div className="eta"><Clock3 size={15}/> ETA <b>{Math.ceil(cart.eta_minutes)} min</b></div>}{cart.warning && <p className="warning">{cart.warning}</p>}</> : <div className="cart-empty"><ShoppingBag size={34}/><h3>Your cart is waiting.</h3><p>Ask Genie for something delicious and it&apos;ll appear here.</p></div>}<div className="cart-safe"><Check size={15}/><span>Matched to your preferences</span></div></aside>; }
 
 export default function Home() {
-  const [token, setToken] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [screen, setScreen] = useState<Screen>("chat");
-  const [cart, setCart] = useState<Cart | null>(null);
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [input, setInput] = useState("");
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
-  const [orderId, setOrderId] = useState("");
-  const [order, setOrder] = useState<Order | null>(null);
-  const [pending, setPending] = useState(false);
-  const [mood, setMood] = useState("For you");
-  const abort = useRef<AbortController | null>(null);
-  const messageEnd = useRef<HTMLDivElement>(null);
-
+  const [token, setToken] = useState<string | null>(null); const [ready, setReady] = useState(false); const [authMode, setAuthMode] = useState<boolean | null>(null); const [profile, setProfile] = useState<Profile | null>(null); const [screen, setScreen] = useState<Screen>("home"); const [restaurants, setRestaurants] = useState<Restaurant[]>([]); const [selectedRestaurant, setSelectedRestaurant] = useState<Restaurant | null>(null); const [menu, setMenu] = useState<Menu | null>(null); const [cart, setCart] = useState<Cart | null>(null); const [messages, setMessages] = useState<Message[]>([]); const [input, setInput] = useState(""); const [sessionId, setSessionId] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [notice, setNotice] = useState(""); const [pending, setPending] = useState(false); const [order, setOrder] = useState<Order | null>(null); const [orderId, setOrderId] = useState(""); const [search, setSearch] = useState(""); const [cuisine, setCuisine] = useState(""); const [page, setPage] = useState(1); const abort = useRef<AbortController | null>(null); const perPage = 8;
   useEffect(() => { setToken(sessionStorage.getItem("twiggy_token")); setReady(true); }, []);
-  const refreshCart = useCallback(async (auth: string) => {
-    try { setCart(await request<Cart>("/cart", auth)); } catch (e) { setNotice(e instanceof Error ? e.message : "Could not load cart."); }
-  }, []);
-  useEffect(() => {
-    if (!token) return;
-    let active = true;
-    request<Profile>("/profile", token).then(p => { if (active) setProfile(p); })
-      .catch(() => { if (active) { sessionStorage.removeItem("twiggy_token"); setToken(null); setProfile(null); } });
-    refreshCart(token);
-    return () => { active = false; };
-  }, [token, refreshCart]);
-  useEffect(() => { messageEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages]);
-  useEffect(() => () => { abort.current?.abort(); }, []);
-
-  function login(value: string) { sessionStorage.setItem("twiggy_token", value); setToken(value); setMessages([]); setSessionId(null); setNotice(""); }
-  function logout() { abort.current?.abort(); sessionStorage.removeItem("twiggy_token"); setToken(null); setProfile(null); setMessages([]); setSessionId(null); setCart(null); setOrder(null); setOrderId(""); setPending(false); setBusy(false); }
-  async function send(message: string) {
-    if (!token || !message.trim() || busy) return;
-    setInput(""); setBusy(true); setNotice("");
-    setMessages(prev => [...prev, { role: "user", text: message }, { role: "assistant", text: "", trace: [] }]);
-    const controller = new AbortController(); abort.current = controller;
-    try {
-      await streamChat(token, message, sessionId, event => {
-        if (event.type === "session" && event.session_id) setSessionId(event.session_id);
-        if (event.cart) setCart(event.cart);
-        if (event.type === "done") setPending(Boolean(event.pending_confirmation));
-        if (event.type === "tool_result" && event.name === "place_order" && event.ok && event.result && typeof event.result === "object") {
-          const placed = event.result as Order; setOrder(placed); setOrderId(placed.order_id);
-        }
-        if (event.type === "error") setNotice(event.message || "The chat could not complete.");
-        setMessages(prev => {
-          const copy = [...prev], last = copy[copy.length - 1];
-          if (!last || last.role !== "assistant") return prev;
-          if (event.type === "delta") copy[copy.length - 1] = { ...last, text: last.text + (event.text || "") };
-          if (["tool_call", "tool_result", "tool_rejected"].includes(event.type))
-            copy[copy.length - 1] = { ...last, trace: [...(last.trace || []), event] };
-          return copy;
-        });
-      }, controller.signal);
-    } catch (e) {
-      if (!controller.signal.aborted) { setNotice(e instanceof Error ? e.message : "Chat failed."); await refreshCart(token); setPending(false); }
-    } finally { if (abort.current === controller) { abort.current = null; setBusy(false); } }
-  }
-  async function saveProfile(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (!token || !profile) return; setNotice("");
-    try {
-      const updated = await request<Profile>("/profile", token, { method: "PUT", body: JSON.stringify(profile) });
-      setProfile(updated); setPending(false); await refreshCart(token); setNotice("Preferences saved.");
-    } catch (e) { setNotice(e instanceof Error ? e.message : "Could not save preferences."); }
-  }
-  async function track(id: string, silent = false) {
-    if (!token || !id.trim()) return;
-    try { setOrder(await request<Order>(`/orders/${encodeURIComponent(id.trim())}`, token)); if (!silent) setNotice(""); }
-    catch (e) { if (!silent) { setOrder(null); setNotice(e instanceof Error ? e.message : "Could not find order."); } }
-  }
-  useEffect(() => {
-    if (!order || !token || ["DELIVERED", "CANCELLED"].includes(order.status)) return;
-    const timer = setInterval(() => {
-      request<Order>(`/orders/${encodeURIComponent(order.order_id)}`, token).then(setOrder).catch(() => {});
-    }, 10000);
-    return () => clearInterval(timer);
-  }, [order, token]);
-  async function cancelOrder() {
-    if (!token || !order) return;
-    try { setOrder(await request<Order>(`/orders/${encodeURIComponent(order.order_id)}/cancel`, token, { method: "POST" })); setNotice("Order cancelled."); }
-    catch (e) { setNotice(e instanceof Error ? e.message : "Could not cancel order."); }
-  }
-
-  if (!ready) return <div className="loading">Loading your table...</div>;
-  if (!token) return <Auth onAuth={login}/>;
-  return <div className="app-shell">
-    <aside className="sidebar"><div className="brand"><span className="brand-icon"><Sparkles size={19}/></span><strong>twiggy<span>genie</span></strong></div>
-      <button className="new-chat" disabled={busy} onClick={() => { setScreen("chat"); setMessages([]); setSessionId(null); setPending(false); }}><Plus size={17}/> New conversation</button>
-      <div className="side-section">EXPLORE</div><nav>
-        <button className={screen === "chat" ? "nav-item active" : "nav-item"} onClick={() => setScreen("chat")}><MessageCircle size={18}/> Chat with Genie</button>
-        <button className={screen === "orders" ? "nav-item active" : "nav-item"} onClick={() => setScreen("orders")}><ShoppingBag size={18}/> Your orders</button>
-        <button className={screen === "profile" ? "nav-item active" : "nav-item"} onClick={() => setScreen("profile")}><Settings2 size={18}/> Preferences</button>
-      </nav>
-      <div className="side-bottom"><div className="side-callout"><span className="callout-star">✳</span><p>A little more<br/>delicious.</p><span>Good food, good mood, all you.</span></div>
-        <button className="logout" onClick={logout}><LogOut size={17}/> Sign out</button></div>
-    </aside>
-    <main className="main-area">
-      <header className="topbar"><div><span className="page-kicker">YOUR FOOD COMPANION</span><div className="top-title">{screen === "chat" ? "Chat with Genie" : screen === "orders" ? "Your orders" : "Your preferences"}</div></div>
-        <div className="top-actions"><span className="location"><MapPin size={15}/> {profile?.city || "Your city"}</span><button className="avatar" onClick={() => setScreen("profile")} aria-label="Open preferences"><Settings2 size={17}/></button></div>
-      </header>
-      {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><X size={16}/></button></div>}
-      {screen === "chat" && <div className="workspace"><section className="chat-area">
-        {messages.length === 0 ? <div className="welcome">
-          <div className="welcome-hero"><div className="hero-copy"><div className="hero-badge"><Sparkles size={13}/> YOUR PERSONAL FOOD GENIE</div><h1>Good food.<br/><em>Great mood.</em></h1><p>Tell me what you&apos;re craving. I&apos;ll bring the delicious ideas.</p><div className="hero-scribble" aria-hidden="true">✳</div></div><div className="hero-image" role="img" aria-label="A colourful Indian meal with dosa and chutneys"/></div>
-          <div className="discover-heading"><div><div className="eyebrow">LET&apos;S FIND YOUR NEXT FAVOURITE</div><h2>What&apos;s the vibe?</h2></div><span>Pick a mood to get started <ArrowRight size={15}/></span></div>
-          <div className="mood-tabs" aria-label="Food inspiration">{["For you", "Comfort food", "Veggie", "Bring the heat"].map((option, i) => <button key={option} className={mood === option ? "mood active" : "mood"} onClick={() => setMood(option)} aria-pressed={mood === option}>{i === 0 ? <Sparkles size={15}/> : i === 1 ? <UtensilsCrossed size={15}/> : i === 2 ? <Leaf size={15}/> : <Flame size={15}/>} {option}</button>)}</div>
-          <div className="suggestions"><div>{(mood === "Comfort food" ? ["Find me a comforting biryani", "Something warm and filling"] : mood === "Veggie" ? ["Something vegetarian under ₹300", "Find a Jain meal"] : mood === "Bring the heat" ? ["Find something spicy under ₹300", "I want a spicy dinner"] : ["Something vegetarian under ₹300", "Find me a comforting biryani", "A mild dinner, please"]).map((s, i) => <button key={s} onClick={() => send(s)} disabled={busy}><span className={"suggest-icon icon-" + i}>{i === 0 ? <Salad size={21}/> : i === 1 ? <UtensilsCrossed size={21}/> : <Zap size={21}/>}</span><span><small>ASK GENIE</small><strong>{s}</strong></span><ArrowUpRight className="suggest-arrow" size={18}/></button>)}</div></div>
-        </div> : <div className="conversation">{messages.map((m, i) => <div className={`message-row ${m.role}`} key={i}>
-          {m.role === "assistant" && <div className="message-icon"><Sparkles size={16}/></div>}
-          <div className="message-content">{m.role === "assistant" && <div className="message-name">GENIE</div>}
-            {m.text && <div className="bubble">{m.role === "assistant" ? <div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml>{m.text}</ReactMarkdown></div> : m.text}</div>}
-            {m.trace && m.trace.length > 0 && <details className="trace"><summary><span>Activity</span> <ChevronDown size={14}/></summary>
-              {m.trace.map((e, index) => <div className="trace-entry" key={index}><span className={e.ok === false || e.type === "tool_rejected" ? "trace-dot error-dot" : "trace-dot"}/><div><strong>{label(e.name || "tool")}</strong><span>{e.type === "tool_call" ? "Called" : e.type === "tool_rejected" ? "Blocked" : e.ok ? "Completed" : "Error"}</span>
-                <details><summary>Details</summary><pre>{JSON.stringify(e.type === "tool_call" ? e.arguments : e.result, null, 2)}</pre></details></div></div>)}</details>}
-            {!m.text && busy && i === messages.length - 1 && <div className="thinking"><span/><span/><span/> Finding a good fit</div>}
-          </div></div>)}<div ref={messageEnd}/></div>}
-        <div className="composer-wrap"><form className="composer" onSubmit={e => { e.preventDefault(); send(input); }}><input value={input} onChange={e => setInput(e.target.value)} disabled={busy} placeholder="Ask me anything about food..." aria-label="Message Genie" maxLength={4000}/><button disabled={busy || !input.trim()} aria-label="Send message"><Send size={17}/></button></form><p>Genie checks your preferences before suggesting or ordering.</p></div>
-      </section>
-      <aside className="cart-panel"><div className="cart-top"><div><div className="eyebrow">YOUR ORDER</div><h2>Current cart <span>{cart?.items.reduce((sum, item) => sum + item.quantity, 0) || 0}</span></h2></div><div className="cart-icon"><ShoppingBag size={20}/></div></div>
-        {cart?.items.length ? <div className="cart-filled"><div className="restaurant-label"><UtensilsCrossed size={15}/> {cart.restaurant_name}</div>{cart.items.map(item => <div className="cart-item" key={item.dish_id}><div className="item-count">{item.quantity}×</div><div><strong>{item.name}</strong><small>{money(item.price)} each · Spice {item.spice_level}/5</small>{item.blocked_reason && <small className="error">{label(item.blocked_reason)}</small>}</div><b>{money(item.subtotal)}</b></div>)}
-          <div className="cart-divider"/><div className="total-row"><span>Item total</span><strong>{money(cart.total)}</strong></div><div className="total-row muted"><span>Delivery &amp; fees</span><span>₹0</span></div><div className="cart-divider"/><div className="total-row total"><span>Total</span><strong>{money(cart.total)}</strong></div>
-          {cart.eta_minutes !== null && <div className="eta"><Clock3 size={16}/> Estimated delivery <strong>{Math.ceil(cart.eta_minutes)} min</strong></div>}
-          {cart.warning && <p className="warning">{cart.warning}</p>}
-          {pending && <div className="pending"><CircleHelp size={17}/><div>Review the preview in chat, then confirm.<button disabled={busy} onClick={() => send("yes")}>Confirm in chat <ArrowRight size={15}/></button></div></div>}
-        </div> : <div className="empty-cart"><div className="empty-illustration"><ShoppingBag size={38} strokeWidth={1.25}/><span>✳</span></div><h3>Your next favourite<br/>starts here.</h3><p>Ask Genie for a little inspiration. Your picks will land right here.</p><button className="empty-action" onClick={() => { setScreen("chat"); document.querySelector<HTMLInputElement>("[aria-label='Message Genie']")?.focus(); }}>Let&apos;s find food <ArrowRight size={15}/></button></div>}
-        <div className="cart-foot"><span className="foot-icon"><Check size={14}/></span><div><strong>Made for your preferences</strong><p>Your dietary needs are considered with every order.</p></div></div>
-      </aside></div>}
-      {screen === "profile" && <div className="inner-page"><div className="page-heading"><div className="eyebrow"><span className="dot"/> MAKE IT YOURS</div><h1>Your preferences</h1><p>Help Genie choose food that works for you.</p></div>
-        {profile && <form className="surface profile-card" onSubmit={saveProfile}><div className="surface-head"><div><h2>Food &amp; delivery</h2><p>These details apply to your orders.</p></div><Settings2 size={19}/></div><ProfileFields value={profile} onChange={setProfile}/><button className="button-primary">Save preferences <ArrowRight size={16}/></button></form>}
-      </div>}
-      {screen === "orders" && <div className="inner-page"><div className="page-heading"><div className="eyebrow"><span className="dot"/> FOLLOW ALONG</div><h1>Your orders</h1><p>Check in on your order&apos;s journey.</p></div>
-        <div className="surface order-card"><form className="order-lookup" onSubmit={e => {e.preventDefault(); track(orderId);}}><label>Order ID<input value={orderId} onChange={e => setOrderId(e.target.value)} placeholder="Paste your order ID" required/></label><button className="button-primary">Track order <ArrowRight size={16}/></button></form>
-          {order ? <div className="order-result"><div className="surface-head"><div><span className="status-pill">{label(order.status)}</span><h2>Order {order.order_id}</h2></div><strong>{money(order.total)}</strong></div>
-            <div className="timeline">{order.events.map((event, i) => <div key={i}><span className="timeline-dot"/><div><strong>{label(event.status)}</strong><p>{new Date(event.timestamp * 1000).toLocaleString()}</p></div></div>)}</div>
-            {order.items.map(item => <div className="order-item" key={item.dish_id}><span>{item.quantity} × {item.name}</span><b>{money(item.subtotal)}</b></div>)}
-            {["PLACED", "ACCEPTED"].includes(order.status) && <button className="cancel" onClick={cancelOrder}>Cancel order</button>}</div>
-          : <div className="order-empty"><ShoppingBag size={26}/><p>Enter an order ID to see its status.</p></div>}</div>
-      </div>}
-    </main>
-  </div>;
+  const refreshCart = useCallback(async (auth: string) => { try { setCart(await request<Cart>("/cart", auth)); } catch (e) { setNotice(e instanceof Error ? e.message : "Could not load cart."); } }, []);
+  const loadRestaurants = useCallback(async (auth: string) => { try { const result = await request<{ restaurants: Restaurant[] }>("/restaurants/search?max_price=100000", auth); setRestaurants(result.restaurants); } catch (e) { setNotice(e instanceof Error ? e.message : "Could not load restaurants."); } }, []);
+  useEffect(() => { if (!token) return; let active = true; request<Profile>("/profile", token).then(p => { if (active) setProfile(p); }); refreshCart(token); loadRestaurants(token); return () => { active = false; }; }, [token, refreshCart, loadRestaurants]);
+  function authDone(value: string) { sessionStorage.setItem("twiggy_token", value); setToken(value); setAuthMode(null); setScreen("home"); }
+  function logout() { abort.current?.abort(); sessionStorage.removeItem("twiggy_token"); setToken(null); setProfile(null); setCart(null); setMessages([]); setSessionId(null); setOrder(null); }
+  async function updateCart(dishId: string, quantity: number) { if (!token) return; try { setCart(await request<Cart>("/cart/items", token, { method: "POST", body: JSON.stringify({ dish_id: dishId, quantity, mode: "set" }) })); } catch (e) { setNotice(e instanceof Error ? e.message : "Could not update cart."); } }
+  async function openRestaurant(restaurant: Restaurant) { if (!token) return; setSelectedRestaurant(restaurant); setScreen("restaurant"); try { setMenu(await request<Menu>(`/restaurants/${restaurant.id}/menu`, token)); } catch (e) { setNotice(e instanceof Error ? e.message : "Could not load menu."); } }
+  async function addDish(dish: Dish) { if (!token) return; try { setCart(await request<Cart>("/cart/items", token, { method: "POST", body: JSON.stringify({ dish_id: dish.id, quantity: 1, mode: "add" }) })); } catch (e) { setNotice(e instanceof Error ? e.message : "Could not add that dish."); } }
+  async function send(message: string) { if (!token || !message.trim() || busy) return; setInput(""); setBusy(true); setNotice(""); setMessages(prev => [...prev, { role: "user", text: message }, { role: "assistant", text: "", trace: [] }]); const controller = new AbortController(); abort.current = controller; try { await streamChat(token, message, sessionId, event => { if (event.session_id) setSessionId(event.session_id); if (event.cart) setCart(event.cart); if (event.type === "done") setPending(Boolean(event.pending_confirmation)); if (event.type === "error") setNotice(event.message || "Chat could not complete."); setMessages(prev => { const copy = [...prev]; const last = copy[copy.length - 1]; if (!last || last.role !== "assistant") return prev; if (event.type === "delta") copy[copy.length - 1] = { ...last, text: last.text + (event.text || "") }; if (["tool_call", "tool_result", "tool_rejected"].includes(event.type)) copy[copy.length - 1] = { ...last, trace: [...(last.trace || []), event] }; return copy; }); }, controller.signal); } catch (e) { if (!controller.signal.aborted) setNotice(e instanceof Error ? e.message : "Chat failed."); } finally { if (abort.current === controller) { abort.current = null; setBusy(false); } } }
+  async function track(id: string) { if (!token || !id.trim()) return; try { setOrder(await request<Order>(`/orders/${encodeURIComponent(id.trim())}`, token)); } catch (e) { setNotice(e instanceof Error ? e.message : "Order not found."); } }
+  const visibleRestaurants = useMemo(() => restaurants.filter(r => `${r.name} ${r.cuisine}`.toLowerCase().includes(search.toLowerCase()) && (!cuisine || r.cuisine === cuisine)), [restaurants, search, cuisine]); const pageItems = visibleRestaurants.slice((page - 1) * perPage, page * perPage); const cuisines = [...new Set(restaurants.map(r => r.cuisine))].slice(0, 8);
+  if (!ready) return <div className="loading-screen">Loading your table...</div>; if (!token) { if (authMode === null) return <Welcome onStart={setAuthMode}/>; return <Auth signup={authMode} onAuth={authDone} onBack={() => setAuthMode(null)}/>; }
+  const nav = (next: Screen) => { setScreen(next); if (next === "restaurants") { setPage(1); setSearch(""); } };
+  return <div className="app-shell"><aside className="sidebar"><button className="brand" onClick={() => nav("home")}><span><Sparkles size={18}/></span>twiggy<strong>genie</strong></button><div className="city-pill"><MapPin size={14}/>{profile?.city || "Your city"}</div><nav><button className={screen === "home" ? "nav-item active" : "nav-item"} onClick={() => nav("home")}><Compass size={18}/>Discover</button><button className={screen === "chat" ? "nav-item active" : "nav-item"} onClick={() => nav("chat")}><MessageCircle size={18}/>Genie chat</button><button className={screen === "restaurants" || screen === "restaurant" ? "nav-item active" : "nav-item"} onClick={() => nav("restaurants")}><Store size={18}/>All restaurants</button><button className={screen === "orders" ? "nav-item active" : "nav-item"} onClick={() => nav("orders")}><ShoppingBag size={18}/>Your orders</button></nav><div className="sidebar-bottom"><button className="nav-item" onClick={() => nav("profile")}><Settings2 size={18}/>Preferences</button><button className="nav-item logout" onClick={logout}><LogOut size={18}/>Sign out</button></div></aside><main className="main-area"><header className="topbar"><div><p className="section-eyebrow">{screen === "home" ? "YOUR TABLE, YOUR RULES" : screen === "chat" ? "YOUR PERSONAL FOOD GENIE" : screen === "restaurants" ? "EXPLORE YOUR CITY" : screen === "restaurant" ? "SAFE MENU" : screen === "orders" ? "FOLLOW ALONG" : "MAKE IT YOURS"}</p><h1>{screen === "home" ? `Hello${profile?.city ? `, ${profile.city}` : ""}.` : screen === "chat" ? "Chat with Genie" : screen === "restaurants" ? "All restaurants" : screen === "restaurant" ? selectedRestaurant?.name : screen === "orders" ? "Your orders" : "Your preferences"}</h1></div><div className="top-actions"><span className="desktop-city"><MapPin size={15}/> {profile?.city}</span><button className="avatar" onClick={() => nav("profile")}><Settings2 size={17}/></button></div></header>{notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")}><X size={15}/></button></div>}
+    {screen === "home" && <HomeView restaurants={restaurants} profile={profile} onChat={() => nav("chat")} onRestaurants={() => nav("restaurants")} onOpen={openRestaurant}/>} {screen === "restaurants" && <section className="content"><div className="toolbar"><div className="searchbox"><Search size={17}/><input value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} placeholder="Search restaurants or cuisine"/></div><select className="filter-select" value={cuisine} onChange={e => { setCuisine(e.target.value); setPage(1); }}><option value="">All cuisines</option>{cuisines.map(c => <option key={c}>{c}</option>)}</select></div><div className="restaurant-grid">{pageItems.map(r => <RestaurantCard key={r.id} restaurant={r} onOpen={() => openRestaurant(r)}/>)}</div>{!pageItems.length && <div className="empty-state"><Store size={28}/><h3>No matches yet</h3><p>Try a different search or cuisine.</p></div>}<Pagination page={page} total={Math.max(1, Math.ceil(visibleRestaurants.length / perPage))} setPage={setPage}/></section>}
+    {screen === "restaurant" && <section className="content"><button className="back-link" onClick={() => nav("restaurants")}><ArrowLeft size={15}/> All restaurants</button>{menu ? <><div className={`restaurant-hero ${artFor(menu.restaurant.cuisine)}`}><div><span className="hero-kicker">{menu.restaurant.cuisine}</span><h2>{menu.restaurant.name}</h2><p><Star size={14} fill="currentColor"/> {menu.restaurant.rating.toFixed(1)} · {menu.restaurant.open_hours}</p></div>{!menu.restaurant.is_open && <b className="closed-badge">Closed</b>}</div><div className="menu-heading"><div><p className="section-eyebrow">SAFE PICKS FOR YOU</p><h2>What&apos;s calling?</h2></div><span>{menu.dishes.length} dishes</span></div><div className="dish-grid">{menu.dishes.map(d => <DishCard key={d.id} dish={d} add={() => addDish(d)} quantity={cart?.items.find(i => i.dish_id === d.id)?.quantity || 0} onMinus={() => updateCart(d.id, (cart?.items.find(i => i.dish_id === d.id)?.quantity || 1) - 1)} onPlus={() => updateCart(d.id, (cart?.items.find(i => i.dish_id === d.id)?.quantity || 0) + 1)}/>)}</div>{menu.blocked.length > 0 && <p className="blocked-note">{menu.blocked.length} dishes hidden because they don&apos;t match your preferences.</p>}</> : <div className="loading-inline">Loading menu...</div>}</section>}
+    {screen === "chat" && <ChatView messages={messages} input={input} setInput={setInput} send={send} busy={busy} pending={pending} onConfirm={() => send("yes")} onNo={() => send("no")} />}{screen === "orders" && <OrdersView order={order} orderId={orderId} setOrderId={setOrderId} track={track}/>} {screen === "profile" && profile && <ProfileView profile={profile} token={token} setProfile={setProfile} refreshCart={refreshCart} setNotice={setNotice}/>} </main>{(screen === "home" || screen === "chat" || screen === "restaurant") && <CartPanel cart={cart} onChange={updateCart}/>}</div>;
 }
+
+function HomeView({ restaurants, profile, onChat, onRestaurants, onOpen }: { restaurants: Restaurant[]; profile: Profile | null; onChat: () => void; onRestaurants: () => void; onOpen: (r: Restaurant) => void }) { return <section className="content home-content"><div className="home-hero"><div><span className="hero-kicker">A LITTLE HELP FOR YOUR NEXT MEAL</span><h2>What are we<br/><em>feeling today?</em></h2><p>Genie already knows your {profile?.diet || "food"} preferences. Ask for a craving, a mood, or a safe shortcut.</p><button className="button orange" onClick={onChat}><Sparkles size={16}/> Ask Genie <ArrowRight size={16}/></button></div><div className="hero-bowl"><span>✦</span><Utensils size={52}/></div></div><div className="section-row"><div><p className="section-eyebrow">BROWSE BY MOOD</p><h2>Find your flavour</h2></div></div><div className="category-grid"><button onClick={onChat} className="category-card art-lime"><Leaf size={25}/><b>Fresh & veggie</b><span>Bright, plant-forward</span></button><button onClick={onChat} className="category-card art-saffron"><Flame size={25}/><b>Comfort food</b><span>Warm and filling</span></button><button onClick={onChat} className="category-card art-coral"><Zap size={25}/><b>Bring the heat</b><span>Spice it up</span></button><button onClick={onChat} className="category-card art-plum"><Utensils size={25}/><b>Surprise me</b><span>Let Genie choose</span></button></div><div className="section-row"><div><p className="section-eyebrow">MADE FOR {profile?.city?.toUpperCase() || "YOU"}</p><h2>Restaurants to try</h2></div><button className="text-button" onClick={onRestaurants}>View all <ArrowRight size={15}/></button></div><div className="restaurant-grid compact">{restaurants.slice(0, 3).map(r => <RestaurantCard key={r.id} restaurant={r} onOpen={() => onOpen(r)}/>)}</div></section>; }
+function Pagination({ page, total, setPage }: { page: number; total: number; setPage: (n: number) => void }) { return <div className="pagination"><button disabled={page === 1} onClick={() => setPage(page - 1)}><ArrowLeft size={15}/></button><span>{page} / {total}</span><button disabled={page === total} onClick={() => setPage(page + 1)}><ArrowRight size={15}/></button></div>; }
+function ChatView({ messages, input, setInput, send, busy, pending, onConfirm, onNo }: { messages: Message[]; input: string; setInput: (s: string) => void; send: (s: string) => void; busy: boolean; pending: boolean; onConfirm: () => void; onNo: () => void }) { return <section className="chat-layout"><div className="chat-column">{!messages.length ? <div className="chat-empty"><div className="genie-mark"><Sparkles size={26}/></div><p className="section-eyebrow">GENIE IS LISTENING</p><h2>What&apos;s on your mind?</h2><p>Try &quot;something mild under ₹300&quot; or &quot;find me a Jain dinner&quot;.</p><div className="prompt-row"><button onClick={() => send("Something vegetarian under ₹300")}>Something veggie <Leaf size={15}/></button><button onClick={() => send("Find me a comforting dinner")}>Comfort food <Utensils size={15}/></button></div></div> : <div className="messages">{messages.map((m, i) => <div className={`message-row ${m.role}`} key={i}>{m.role === "assistant" && <div className="message-icon"><Sparkles size={15}/></div>}<div className="message-content">{m.role === "assistant" && <span className="message-label">GENIE</span>}{m.text && <div className="bubble">{m.role === "assistant" ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.text}</ReactMarkdown> : m.text}</div>}{m.trace?.length ? <details className="trace"><summary><span>Activity</span><ChevronDown size={14}/></summary>{m.trace.map((e, j) => <div className="trace-item" key={j}><i className={e.ok === false || e.type === "tool_rejected" ? "trace-error" : "trace-ok"}/><span>{e.name || e.type}</span><small>{e.type === "tool_call" ? "called" : e.ok ? "completed" : "blocked"}</small></div>)}</details> : null}</div></div>)}</div>}{pending && <div className="confirm-card"><div><b>Ready to place this order?</b><span>Review the preview above, then choose an answer.</span></div><div><button className="confirm-yes" onClick={onConfirm}>Yes, place it</button><button className="confirm-no" onClick={onNo}>No, not yet</button></div></div>}<form className="composer" onSubmit={e => { e.preventDefault(); send(input); }}><input value={input} onChange={e => setInput(e.target.value)} disabled={busy} placeholder="Ask Genie anything about food..."/><button disabled={busy || !input.trim()}><Send size={17}/></button></form></div></section>; }
+function OrdersView({ order, orderId, setOrderId, track }: { order: Order | null; orderId: string; setOrderId: (s: string) => void; track: (s: string) => void }) { const stages = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]; const current = order ? stages.indexOf(order.status) : -1; return <section className="content narrow"><div className="page-intro"><p className="section-eyebrow">FOLLOW ALONG</p><h2>Your order journey</h2><p>Paste an order ID to see every step.</p></div><form className="order-search" onSubmit={e => { e.preventDefault(); track(orderId); }}><input value={orderId} onChange={e => setOrderId(e.target.value)} placeholder="Order ID" required/><button className="button orange">Track <ArrowRight size={16}/></button></form>{order ? <div className="order-surface"><div className="order-head"><div><span className="status-pill">{label(order.status)}</span><h3>Order {order.order_id}</h3></div><b>{money(order.total)}</b></div><div className="stepper">{stages.map((stage, i) => <div className={i <= current ? "step done" : "step"} key={stage}><span>{i < current ? <Check size={13}/> : i + 1}</span><small>{label(stage)}</small></div>)}</div><div className="order-lines">{order.items.map(item => <div key={item.dish_id}><span>{item.quantity} × {item.name}</span><b>{money(item.subtotal)}</b></div>)}</div></div> : <div className="order-placeholder"><ShoppingBag size={28}/><p>Your tracking card will appear here.</p></div>}</section>; }
+function ProfileView({ profile, token, setProfile, refreshCart, setNotice }: { profile: Profile; token: string; setProfile: (p: Profile) => void; refreshCart: (t: string) => void; setNotice: (s: string) => void }) { return <section className="content narrow"><div className="page-intro"><p className="section-eyebrow">MAKE IT YOURS</p><h2>Your preferences</h2><p>Genie uses these on every safe suggestion.</p></div><div className="profile-surface"><PreferenceStep profile={profile} setProfile={setProfile}/><AddressStep profile={profile} setProfile={setProfile} locate={() => {}} locating={false}/><button className="button orange" onClick={async () => { try { const updated = await request<Profile>("/profile", token, { method: "PUT", body: JSON.stringify(profile) }); setProfile(updated); await refreshCart(token); setNotice("Preferences saved."); } catch (e) { setNotice(e instanceof Error ? e.message : "Could not save preferences."); } }}>Save preferences <Check size={16}/></button></div></section>; }

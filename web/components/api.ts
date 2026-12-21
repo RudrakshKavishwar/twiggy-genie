@@ -6,6 +6,15 @@ export type Cart = {
   price: number; subtotal: number; spice_level: number; blocked_reason: string | null }[];
   total: number; eta_minutes: number | null; warning: string | null;
 };
+export type Dish = {
+  id: string; name: string; veg_type: string; jain_friendly: boolean; spice_level: number;
+  allergens: string[]; price: number; prep_minutes: number; rating: number; eta_minutes: number;
+};
+export type Restaurant = {
+  id: string; name: string; city: string; cuisine: string; rating: number;
+  open_hours: string; is_open: boolean; price_band: number; dishes?: Dish[];
+};
+export type Menu = { restaurant: Restaurant; dishes: Dish[]; blocked: { id: string; name: string; reason: string }[] };
 export type Order = {
   order_id: string; status: string; total: number; placed_at: number;
   items: { dish_id: string; name: string; quantity: number; subtotal: number }[];
