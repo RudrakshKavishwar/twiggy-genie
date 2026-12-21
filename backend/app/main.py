@@ -20,6 +20,7 @@ from backend.app.db import engine, initialize
 from backend.app.errors import fail
 from backend.app.models import Profile
 from backend.app.schemas import (CartChange, CartView, Credentials, EvalProfile, MenuResponse, OrderView,
+                                 OTPRequest, OTPResponse, OTPVerified, OTPVerify, PhoneLogin, PhoneOnly, PhoneSignup,
                                  PlaceInput, PreviewInput, PreviewResponse, ProfileInput, SearchFilters,
                                  SearchResponse, Signup, TokenResponse)
 from backend.mcp.server import MCPHttpEndpoint
@@ -65,19 +66,50 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None) -> 
             fail("UNAUTHORIZED", "Bearer token required.", "Sign in first.", 401)
         return auth.authenticate(db, credentials.credentials)
 
+    @app.post("/api/auth/otp/request", response_model=OTPResponse)
+    def request_otp(body: OTPRequest, db: Session = Depends(session)):
+        result = auth.request_otp(db, body.phone, body.purpose)
+        db.commit()
+        return result
+
+    @app.post("/api/auth/otp/verify", response_model=OTPVerified)
+    def verify_otp(body: OTPVerify, db: Session = Depends(session)):
+        challenge = auth.verify_otp(db, body.challenge_id, body.otp)
+        db.commit()
+        return {"challenge_id": challenge.id, "verified": True}
+
+    # Named aliases keep the two-step web flow discoverable in API clients.
+    @app.post("/api/auth/signup/request-otp", response_model=OTPResponse)
+    def signup_request_otp(body: PhoneOnly, db: Session = Depends(session)):
+        result = auth.request_otp(db, body.phone, "signup")
+        db.commit()
+        return result
+
+    @app.post("/api/auth/login/request-otp", response_model=OTPResponse)
+    def login_request_otp(body: PhoneOnly, db: Session = Depends(session)):
+        result = auth.request_otp(db, body.phone, "login")
+        db.commit()
+        return result
+
     @app.post("/api/auth/signup", response_model=TokenResponse, status_code=201)
-    def signup(body: Signup, db: Session = Depends(session)):
+    def signup(body: Signup | PhoneSignup, db: Session = Depends(session)):
         try:
-            token = auth.create_user(db, body.email, auth.hasher.hash(body.password), body.profile)
+            if isinstance(body, PhoneSignup):
+                token = auth.create_phone_user(db, body.phone, body.name, body.pin, body.profile, body.challenge_id)
+            else:
+                token = auth.create_user(db, body.email, auth.hasher.hash(body.password), body.profile)
             db.commit()
         except IntegrityError:
             db.rollback()
-            fail("EMAIL_EXISTS", "Email already registered.", "Sign in instead.", 409)
+            fail("ACCOUNT_EXISTS", "That account is already registered.", "Sign in instead.", 409)
         return {"token": token}
 
     @app.post("/api/auth/login", response_model=TokenResponse)
-    def login(body: Credentials, db: Session = Depends(session)):
-        token = auth.login(db, body.email, body.password)
+    def login(body: Credentials | PhoneLogin, db: Session = Depends(session)):
+        if isinstance(body, PhoneLogin):
+            token = auth.phone_login(db, body.phone, body.pin, body.challenge_id)
+        else:
+            token = auth.login(db, body.email, body.password)
         db.commit()
         return {"token": token}
 

@@ -58,10 +58,9 @@ def clear_yes(text: str) -> bool:
 def item_text(cart: CartView) -> str:
     if not cart.items:
         return "Your cart is empty."
-    lines = [f"Cart from {cart.restaurant_name}"]
-    lines.extend(f"- {item.quantity} x {item.name} ({item.dish_id}), Rs. {item.price} each, "
-                 f"spice {item.spice_level}/5 = Rs. {item.subtotal}" for item in cart.items)
-    lines.append(f"Total: Rs. {cart.total}. ETA: {cart.eta_minutes} minutes. Delivery city: {cart.address.city}.")
+    items = ", ".join(f"{item.quantity}x {item.name} (spice {item.spice_level}/5)" for item in cart.items)
+    lines = [f"Cart: {items} · {cart.restaurant_name}",
+             f"Total: Rs. {cart.total} · ETA {cart.eta_minutes} min · {cart.address.city}"]
     if cart.warning:
         lines.append(cart.warning)
     return "\n".join(lines)
@@ -196,6 +195,9 @@ class Turn:
             return self.reject("add_to_cart", reason, "The dish conflicts with your session restrictions.")
         current = next((item for item in cart.items if item.dish_id == candidate.id), None) if cart else None
         old_qty = current.quantity if current else 0
+        if current and change.mode == "add":
+            return self.reject("add_to_cart", "ALREADY_IN_CART",
+                               f"{candidate.name} is already in your cart (x{current.quantity}). Make it {current.quantity + change.quantity}?")
         quantity = old_qty + change.quantity if change.mode == "add" else change.quantity
         if not 1 <= quantity <= 20:
             return self.reject("add_to_cart", "INVALID_QUANTITY", "Quantity must be between 1 and 20.")
@@ -256,7 +258,10 @@ class Turn:
             if name == "get_menu":
                 return self.remember(name, await self.call(name, arguments))
             if name == "add_to_cart":
-                return await self.change(arguments)
+                outcome = await self.change(arguments)
+                if not outcome.ok and outcome.data.get("code") == "ALREADY_IN_CART":
+                    self.answer = outcome.data["message"]
+                return outcome
             if name == "preview_order":
                 return await self.preview(arguments)
             return await self.call(name, arguments)

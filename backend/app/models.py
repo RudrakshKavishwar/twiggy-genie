@@ -9,8 +9,15 @@ class Base(DeclarativeBase):
 class User(Base):
     __tablename__ = "users"
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    email: Mapped[str] = mapped_column(String(254), unique=True)
+    # Email/password are retained only for backwards-compatible API clients.
+    # The web application uses the phone/OTP/PIN flow below.
+    email: Mapped[str | None] = mapped_column(String(254), unique=True, nullable=True)
     password_hash: Mapped[str | None]
+    phone: Mapped[str | None] = mapped_column(String(10), unique=True, index=True, nullable=True)
+    name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    pin_hash: Mapped[str | None] = mapped_column(nullable=True)
+    pin_failed_attempts: Mapped[int] = mapped_column(default=0)
+    pin_locked_until: Mapped[float | None] = mapped_column(nullable=True)
 
 
 class Profile(Base):
@@ -29,6 +36,20 @@ class Token(Base):
     digest: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     expires_at: Mapped[float]
+
+
+class OTPChallenge(Base):
+    __tablename__ = "otp_challenges"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    phone: Mapped[str] = mapped_column(String(10), index=True)
+    purpose: Mapped[str] = mapped_column(String(16))
+    otp_hash: Mapped[str]
+    created_at: Mapped[float]
+    last_sent_at: Mapped[float]
+    expires_at: Mapped[float]
+    attempts: Mapped[int] = mapped_column(default=0)
+    verified_at: Mapped[float | None] = mapped_column(nullable=True)
+    consumed_at: Mapped[float | None] = mapped_column(nullable=True)
 
 
 class Restaurant(Base):

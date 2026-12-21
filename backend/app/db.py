@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
@@ -33,6 +33,25 @@ def make_engine(url: str):
 
 def initialize(engine) -> None:
     Base.metadata.create_all(engine)
+    # ``create_all`` intentionally does not mutate an existing assessment DB.
+    # These tiny additive migrations keep a Phase 1/2 PostgreSQL database
+    # usable when the phone auth flow is introduced.
+    if engine.dialect.name in {"postgresql", "sqlite"}:
+        with engine.begin() as connection:
+            columns = {column["name"] for column in inspect(connection).get_columns("users")}
+            statements = {
+                "phone": "ALTER TABLE users ADD COLUMN phone VARCHAR(10)",
+                "name": "ALTER TABLE users ADD COLUMN name VARCHAR(120)",
+                "pin_hash": "ALTER TABLE users ADD COLUMN pin_hash VARCHAR",
+                "pin_failed_attempts": "ALTER TABLE users ADD COLUMN pin_failed_attempts INTEGER NOT NULL DEFAULT 0",
+                "pin_locked_until": "ALTER TABLE users ADD COLUMN pin_locked_until DOUBLE PRECISION",
+            }
+            for column, statement in statements.items():
+                if column not in columns:
+                    connection.execute(text(statement))
+            if engine.dialect.name == "postgresql":
+                connection.execute(text("ALTER TABLE users ALTER COLUMN email DROP NOT NULL"))
+            connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_phone ON users (phone)"))
     with Session(engine) as db, db.begin():
         for filename, model in (("restaurants.json", Restaurant), ("dishes.json", Dish)):
             rows = json.loads((ROOT / "data" / filename).read_text(encoding="utf-8"))

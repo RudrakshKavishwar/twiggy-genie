@@ -36,33 +36,52 @@ function ProfileFields({ value, onChange }: { value: Profile; onChange: (p: Prof
 
 function Auth({ onAuth }: { onAuth: (token: string) => void }) {
   const [signup, setSignup] = useState(false);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [phone, setPhone] = useState("");
+  const [otp, setOtp] = useState("");
+  const [challengeId, setChallengeId] = useState("");
+  const [demoOtp, setDemoOtp] = useState("");
+  const [pin, setPin] = useState("");
+  const [name, setName] = useState("");
   const [profile, setProfile] = useState<Profile>(blank);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function submit(event: React.FormEvent) {
     event.preventDefault(); setError(""); setBusy(true);
     try {
+      if (step === 1) {
+        const data = await request<{ challenge_id: string; demo: boolean; demo_otp?: string }>("/auth/otp/request", undefined, {
+          method: "POST", body: JSON.stringify({ phone, purpose: signup ? "signup" : "login" }),
+        });
+        setChallengeId(data.challenge_id); setDemoOtp(data.demo_otp || ""); setStep(2); return;
+      }
+      if (step === 2) {
+        await request("/auth/otp/verify", undefined, { method: "POST", body: JSON.stringify({ challenge_id: challengeId, otp }) });
+        setStep(3); return;
+      }
       const data = await request<{ token: string }>(signup ? "/auth/signup" : "/auth/login", undefined, {
-        method: "POST", body: JSON.stringify({ email, password, ...(signup ? { profile } : {}) }),
+        method: "POST", body: JSON.stringify(signup
+          ? { phone, challenge_id: challengeId, pin, name, profile }
+          : { phone, challenge_id: challengeId, pin }),
       });
       onAuth(data.token);
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to sign in."); }
     finally { setBusy(false); }
   }
+  function switchMode() { setSignup(!signup); setStep(1); setPhone(""); setOtp(""); setChallengeId(""); setDemoOtp(""); setPin(""); setName(""); setError(""); }
   return <main className="auth-page"><div className="auth-brand"><span className="brand-icon"><Sparkles size={21}/></span><strong>twiggy<span>genie</span></strong></div>
     <section className="auth-card"><div className="eyebrow"><span className="dot"/> YOUR TABLE IS READY</div>
       <h1>{signup ? "Good food starts here." : "Welcome back."}</h1>
-      <p>{signup ? "Set up your preferences and let Genie find your next favourite." : "Sign in to pick up right where you left off."}</p>
+      <p>{step === 1 ? "Enter your Indian mobile number to get a one-time code." : step === 2 ? "Verify the code we sent to your phone." : signup ? "Choose your PIN and tell Genie what you like." : "Enter your 6-digit PIN to continue."}</p>
       <form onSubmit={submit} className="auth-form">
-        <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label>
-        <label>Password<input type="password" autoComplete={signup ? "new-password" : "current-password"} minLength={8} required value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters"/></label>
-        {signup && <ProfileFields value={profile} onChange={setProfile}/>}
+        {step === 1 && <label>Indian mobile number<input type="tel" inputMode="numeric" autoComplete="tel" required value={phone} onChange={e => setPhone(e.target.value)} placeholder="98765 43210"/></label>}
+        {step === 2 && <><label>One-time password<input type="text" inputMode="numeric" autoComplete="one-time-code" required minLength={6} maxLength={6} value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ""))} placeholder="6 digits"/></label>{demoOtp && <p className="demo-otp" role="status">DEMO OTP: <strong>{demoOtp}</strong> (shown for local testing)</p>}</>}
+        {step === 3 && <><label>6-digit PIN<input type="password" inputMode="numeric" autoComplete="new-password" required minLength={6} maxLength={6} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ""))} placeholder="••••••"/></label>{signup && <><label>Your name<input type="text" autoComplete="name" required value={name} onChange={e => setName(e.target.value)} placeholder="What should Genie call you?"/></label><ProfileFields value={profile} onChange={setProfile}/></>}</>}
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="button-primary wide" disabled={busy}>{busy ? "One moment..." : signup ? "Create account" : "Sign in"} <ArrowRight size={16}/></button>
+        <button className="button-primary wide" disabled={busy}>{busy ? "One moment..." : step === 1 ? "Send OTP" : step === 2 ? "Verify OTP" : signup ? "Create account" : "Sign in"} <ArrowRight size={16}/></button>
       </form>
-      <div className="auth-switch">{signup ? "Already have an account?" : "New to Twiggy Genie?"} <button onClick={() => { setSignup(!signup); setError(""); }}>{signup ? "Sign in" : "Create an account"}</button></div>
+      {step > 1 && <button className="auth-back" onClick={() => { setStep(step === 3 ? 2 : 1); setError(""); }}>← Back</button>}
+      <div className="auth-switch">{signup ? "Already have an account?" : "New to Twiggy Genie?"} <button onClick={switchMode}>{signup ? "Sign in" : "Create an account"}</button></div>
     </section><p className="auth-footer">A little help for your next great meal.</p>
   </main>;
 }

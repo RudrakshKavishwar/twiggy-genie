@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Phases 1 to 4 provide an authenticated restaurant catalog, profile, cart and order API, an MCP endpoint at /mcp, and the LangGraph Genie streaming chat API. The database is seeded from the supplied JSON files at startup. The web UI and evaluation runner are scheduled for later phases.
+Twiggy Genie provides a seeded restaurant catalog, policy-safe cart and order APIs, an authenticated MCP endpoint at `/mcp`, a LangGraph streaming chat API, and a Next.js web app. The database is seeded from the supplied JSON files at startup.
 
 ## Local setup (Windows PowerShell)
 
@@ -27,8 +27,10 @@ Open http://127.0.0.1:8000/docs in your browser. Ctrl+C stops the server. If pyt
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | /api/auth/signup | Create an account with email, password and nested profile |
-| POST | /api/auth/login | Get a bearer token |
+| POST | /api/auth/otp/request | Request a phone OTP (`purpose` is `signup` or `login`) |
+| POST | /api/auth/otp/verify | Verify the six-digit OTP |
+| POST | /api/auth/signup | Create a phone/PIN account after OTP verification |
+| POST | /api/auth/login | Log in with phone, verified OTP challenge and six-digit PIN |
 | GET | /api/profile | Read your own profile |
 | PUT | /api/profile | Replace your own profile |
 | POST | /api/eval/token | Create a fresh evaluation user and token |
@@ -42,7 +44,7 @@ Open http://127.0.0.1:8000/docs in your browser. Ctrl+C stops the server. If pyt
 | POST | /api/orders/{order_id}/cancel | Cancel a placed or accepted order |
 | POST | /api/chat | Stream a Genie conversation turn |
 
-A signup profile contains city, lat, lng, diet, allergens and budget. To test without signup, run the following in a second PowerShell window:
+A signup profile contains name, city, lat, lng, diet, allergens and budget. The default local sender is `DEMO_OTP`; the returned response includes a clearly labelled demo code. This is a development limitation, not an SMS delivery service. To test without signup, run the following in a second PowerShell window:
 
 ```powershell
 $body = @{diet="veg"; allergens=@("peanuts"); city="Bangalore"; budget=300} | ConvertTo-Json
@@ -57,6 +59,7 @@ Search supports query, cuisine, diet, veg, max_price, min_rating (restaurant rat
 
 - DATABASE_URL defaults to local SQLite. A PostgreSQL URL uses the psycopg driver.
 - TOKEN_TTL_SECONDS defaults to 86400.
+- OTP_MODE defaults to `DEMO_OTP`; demo responses show a six-digit code for local testing. Set a production sender implementation before using another mode. `OTP_RESEND_COOLDOWN_SECONDS` defaults to 30 and `PIN_LOCK_SECONDS` to 900.
 - EVAL_RATE_LIMIT defaults to 60 requests per minute per running server process.
 - ENFORCE_OPEN_HOURS defaults to false. A closed restaurant is always blocked. Enable this setting to enforce scheduled hours in Asia/Kolkata, including overnight hours.
 - DELIVERY_KMPH defaults to 20. ETA uses the dish preparation time plus straight-line travel time.

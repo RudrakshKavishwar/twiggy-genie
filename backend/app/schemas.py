@@ -1,3 +1,4 @@
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -65,6 +66,80 @@ class Credentials(Input):
 
 class Signup(Credentials):
     profile: ProfileInput
+
+
+Phone = str
+
+
+def normalize_phone(value: str) -> str:
+    compact = re.sub(r"[\s()-]", "", value)
+    if compact.startswith("+91"):
+        compact = compact[3:]
+    elif compact.startswith("91") and len(compact) == 12:
+        compact = compact[2:]
+    if not re.fullmatch(r"[6-9]\d{9}", compact):
+        raise ValueError("Phone must be a valid Indian 10-digit number")
+    return compact
+
+
+class OTPRequest(Input):
+    phone: str
+    purpose: Literal["signup", "login"]
+
+    @field_validator("phone")
+    @classmethod
+    def phone_number(cls, value: str) -> str:
+        return normalize_phone(value)
+
+
+class PhoneOnly(Input):
+    phone: str
+
+    @field_validator("phone")
+    @classmethod
+    def phone_number(cls, value: str) -> str:
+        return normalize_phone(value)
+
+
+class OTPVerify(Input):
+    challenge_id: str = Field(min_length=1, max_length=64)
+    otp: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+
+class OTPResponse(BaseModel):
+    challenge_id: str
+    expires_at: float
+    demo: bool = False
+    demo_otp: str | None = None
+
+
+class OTPVerified(BaseModel):
+    challenge_id: str
+    verified: bool = True
+
+
+class PhoneSignup(Input):
+    phone: str
+    challenge_id: str = Field(min_length=1, max_length=64)
+    pin: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+    name: str = Field(min_length=1, max_length=120)
+    profile: ProfileInput
+
+    @field_validator("phone")
+    @classmethod
+    def phone_number(cls, value: str) -> str:
+        return normalize_phone(value)
+
+
+class PhoneLogin(Input):
+    phone: str
+    challenge_id: str = Field(min_length=1, max_length=64)
+    pin: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+    @field_validator("phone")
+    @classmethod
+    def phone_number(cls, value: str) -> str:
+        return normalize_phone(value)
 
 
 class TokenResponse(BaseModel):
