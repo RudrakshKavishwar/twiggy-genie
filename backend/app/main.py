@@ -12,6 +12,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException
+from starlette.routing import Route
 
 from backend.app.db import engine, initialize
 from backend.app.errors import fail
@@ -19,15 +20,19 @@ from backend.app.models import Profile
 from backend.app.schemas import (CartChange, CartView, Credentials, EvalProfile, MenuResponse, OrderView,
                                  PlaceInput, PreviewInput, PreviewResponse, ProfileInput, SearchFilters,
                                  SearchResponse, Signup, TokenResponse)
+from backend.mcp.server import MCPHttpEndpoint
 from backend.services import auth, catalog, commerce
 from backend.services.transactions import invalidate_confirmations, lock_profile
 
 
 def create_app(database=engine) -> FastAPI:
+    mcp = MCPHttpEndpoint(database)
+
     @asynccontextmanager
     async def lifespan(_app):
         initialize(database)
-        yield
+        async with mcp.run():
+            yield
 
     app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
     attempts: deque[float] = deque()
@@ -143,6 +148,7 @@ def create_app(database=engine) -> FastAPI:
         db.commit()
         return result
 
+    app.router.routes.append(Route("/mcp", endpoint=mcp, include_in_schema=False))
     return app
 
 
