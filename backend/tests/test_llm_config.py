@@ -1,7 +1,11 @@
 """Provider selection without sending a model request or exposing a key."""
 
 import pytest
+import asyncio
+import httpx
+from langchain_core.messages import HumanMessage
 
+from backend.agent import llm
 from backend.agent.llm import create_model
 
 
@@ -25,3 +29,24 @@ def test_openrouter_model_binds_tools(monkeypatch):
         "function": {"name": "ping", "description": "Ping", "parameters": {"type": "object", "properties": {}}},
     }])
     assert bound is not None
+
+
+def test_openrouter_parses_tool_call_without_network(monkeypatch):
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.headers["Authorization"] == "Bearer test-key"
+        assert request.url.path == "/api/v1/chat/completions"
+        assert request.read().decode().count('"ping"') >= 1
+        return httpx.Response(200, json={"choices": [{"message": {
+            "content": None, "tool_calls": [{"id": "call-1", "function": {
+                "name": "ping", "arguments": "{}"}}]}}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}})
+
+    original_client = httpx.AsyncClient
+    monkeypatch.setattr(llm.httpx, "AsyncClient", lambda **kwargs: original_client(
+        transport=httpx.MockTransport(respond), **kwargs))
+    bound = llm.OpenRouterModel("test/model", "test-key").bind_tools([{
+        "type": "function", "function": {"name": "ping", "description": "Ping",
+                                         "parameters": {"type": "object", "properties": {}}}}])
+    reply = asyncio.run(bound.ainvoke([HumanMessage(content="Call ping")]))
+    assert reply.tool_calls == [{"name": "ping", "args": {}, "id": "call-1", "type": "tool_call"}]
+    assert reply.usage_metadata["total_tokens"] == 15
