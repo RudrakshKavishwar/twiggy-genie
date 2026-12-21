@@ -234,6 +234,14 @@ def track_order(db: Session, profile: Profile, order_id: str) -> OrderView:
     return order_view(db, profile, get_order(db, profile, order_id), now())
 
 
+def list_orders(db: Session, profile: Profile, limit: int = 10) -> list[OrderView]:
+    """Return the user's newest orders only; never expose another user's history."""
+    orders = db.scalars(select(Order).where(Order.user_id == profile.user_id)
+                        .order_by(Order.placed_at.desc(), Order.id.desc()).limit(min(limit, 10))).all()
+    timestamp = now()
+    return [order_view(db, profile, order, timestamp) for order in orders]
+
+
 def cancel_order(db: Session, profile: Profile, order_id: str) -> OrderView:
     lock_profile(db, profile)
     order = get_order(db, profile, order_id)

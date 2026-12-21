@@ -222,6 +222,11 @@ def test_simulator_and_cancel(database, monkeypatch):
     second_id = place(client, first, preview(client, first)["confirmation_id"]).json()["order_id"]
     assert client.post("/api/orders/" + second_id + "/cancel", headers=first).json()["status"] == "CANCELLED"
     assert client.get("/api/orders/" + second_id, headers=first).json()["status"] == "CANCELLED"
+    history = client.get("/api/orders", headers=first)
+    assert history.status_code == 200
+    assert [item["order_id"] for item in history.json()][:2] == [second_id, order_id]
+    assert len(history.json()) <= 10
+    assert client.get("/api/orders", headers=second).json() == []
 
 
 def race(engine, client, *, distinct=False):

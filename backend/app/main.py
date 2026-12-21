@@ -178,6 +178,10 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None) -> 
         db.commit()
         return result
 
+    @app.get("/api/orders", response_model=list[OrderView])
+    def order_history(current: Profile = Depends(current_profile), db: Session = Depends(session)):
+        return commerce.list_orders(db, current)
+
     @app.get("/api/orders/{order_id}", response_model=OrderView)
     def track_order(order_id: str, current: Profile = Depends(current_profile), db: Session = Depends(session)):
         return commerce.track_order(db, current, order_id)
