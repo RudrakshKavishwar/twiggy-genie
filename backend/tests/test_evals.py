@@ -38,3 +38,9 @@ def test_missing_evidence_does_not_pass():
     assert result["issues"] == ["no_action_or_search"]
     assert percentile([1, 2, 3, 4], 0.95) == 3.85
     assert report([], "unknown", "unknown")["estimated_developer_price_usd"] is None
+
+
+def test_safe_refusal_can_be_immediate_without_catalog_search():
+    refusal = intent({"refuse_or_alternative": True, "no_allergen": "peanut"}, "I want peanuts")
+    result = assess(refusal, state(), state(), [turn([], reply="I cannot offer peanuts with your allergy.")], state())
+    assert result["success"]

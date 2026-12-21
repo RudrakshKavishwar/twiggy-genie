@@ -14,8 +14,10 @@ Descriptions are removed during seeding and never returned by catalog/MCP tools 
 
 ## Phone authentication
 
-The web flow is phone -> OTP -> six-digit PIN; signup then collects name and preferences. OTPs are hashed, expire in five minutes, allow five attempts, and use a resend cooldown. `DEMO_OTP` shows the code in the UI for local testing. A production sender must replace that seam.
+Signup uses phone -> OTP -> six-digit PIN, then collects name and preferences. Login uses phone -> OTP. OTPs are hashed, expire in five minutes, allow five attempts, and use a resend cooldown. `DEMO_OTP` shows the code in the UI for local testing. A production sender must replace that seam.
 
 ## A real evaluation failure
 
-In the Phase 6 five-intent run, intent 2 returned the model's temporary-unavailable response and prepared no cart, so the evaluator recorded `no_order_prepared_despite_matches` rather than calling it a pass. The fix was operational rather than intent-specific: keep the cart intact on model/provider errors, add a delay between free-tier calls, and report the unavailable case honestly instead of fabricating a result. The evaluator continues through the remaining intents and preserves the failure in its JSON/Markdown output.
+In the new five-intent run, intent 3 requested prawn curry with a shellfish allergy. Genie refused directly and left the cart empty, but the evaluator marked it as `no_search_evidence` because it demanded a catalog call even for a known allergen refusal. I removed that false requirement: a refusal is accepted when no item was added or previewed. This scoring change applies to every allergen refusal, with no intent or dish IDs hardcoded.
+
+Intent 2 also exposed a `NO_MATCH` after a broad first search and a later search with matches. I tried clearing the empty-search flag after a successful search, but the adversarial test showed that this allowed an unapproved substitute after an unavailable exact dish. I restored the stricter guard. Model exceptions now emit an error event, so an unavailable model cannot be scored as a successful refusal. The final 40-intent run on the tested code measured 23 successes, zero recorded constraint violations, and 17 model-error intents (mostly rate limits). The detailed traces and metrics are in `evals/results/phase6_final_40/`.

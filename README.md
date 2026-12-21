@@ -224,3 +224,20 @@ npm run dev
 Open http://localhost:3000. Create an account with your city, coordinates, dietary preferences and allergens, or sign in to an existing account. The app shows chat activity and live cart updates, and tracks an order using its order ID. Profile coordinates initially use the city centre and can be edited for the delivery location.
 
 The web app proxies /api requests to BACKEND_URL, which defaults to http://127.0.0.1:8000. To point the web server at another backend, copy web/.env.example to web/.env.local and edit BACKEND_URL. Restart Next.js after changing it. Keep the backend private .env and API keys out of the frontend configuration.
+
+## Phase 6 evaluation
+
+Run `python evals/run.py --limit 5 --delay 5` for a smoke test, or omit `--limit` for all 40 intents. The backend must be running against the same `DATABASE_URL`; `--ids` selects comma-separated intent IDs. Each intent gets a fresh user. The evaluator checks persisted carts and orders and MCP tool traces, then saves JSON and Markdown under `evals/results/`.
+
+The final measured run used Groq `openai/gpt-oss-20b` and a five-second delay. It completed 40/40 intents with these results; see [full per-intent results](evals/results/phase6_final_40/latest.md) and [JSON traces](evals/results/phase6_final_40/latest.json).
+
+| Metric | Result |
+| --- | --- |
+| Task success | 23/40 |
+| Constraint violations | 0 recorded |
+| Average tool calls per turn | 1.63 |
+| Latency p50 / p95 | 5.081 / 8.746 seconds |
+| Tokens (input / output / total) | 56,729 / 6,376 / 63,105 |
+| Estimated developer-price cost | $0.011939 |
+
+Seventeen intents recorded a model error, mostly provider rate limits. The zero violation count covers the checks implemented in the evaluator; it is not proof that every natural-language answer was correct. The cost uses the developer price table and is not a bill.

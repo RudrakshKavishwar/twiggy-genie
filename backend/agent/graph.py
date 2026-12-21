@@ -488,6 +488,8 @@ async def invoke_model(state: GraphState) -> GraphState:
             turn.answer = text_content(message) or "I couldn't complete the request. Your cart is still available."
     except Exception as exc:
         logger.warning("Genie model failed: %s", type(exc).__name__)
+        get_stream_writer()({"type": "error", "code": "MODEL_UNAVAILABLE",
+                             "message": "The language model is temporarily unavailable."})
         turn.answer = "The language model is temporarily unavailable. Your cart is still available; please try again."
     return state
 

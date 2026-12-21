@@ -1,0 +1,1080 @@
+{
+  "summary": {
+    "run_at": "2026-12-21T12:46:28.817692+00:00",
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "intents": 5,
+    "successful": 3,
+    "task_success_rate": 0.6,
+    "constraint_violations": 0,
+    "violating_intents": 0,
+    "average_tool_calls_per_turn": 1.83,
+    "latency_p50_seconds": 5.06,
+    "latency_p95_seconds": 10.999,
+    "token_usage": {
+      "input_tokens": 5321,
+      "output_tokens": 468,
+      "total_tokens": 5789
+    },
+    "turns_with_usage": 1,
+    "turn_count": 6,
+    "estimated_developer_price_usd": 0.002088,
+    "price_per_million_usd": {
+      "input": 0.33,
+      "output": 0.71
+    },
+    "price_source": "https://console.groq.com/docs/models"
+  },
+  "results": [
+    {
+      "id": 1,
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "peanut",
+        "max_total": 300,
+        "confirm_before_order": true
+      },
+      "success": true,
+      "issues": [],
+      "violations": [],
+      "initial_state": {
+        "items": [
+          {
+            "id": "D2114",
+            "name": "Mysore Masala Dosa (Regular)",
+            "quantity": 1,
+            "price": 272,
+            "diet_ok": true,
+            "allergens": [],
+            "city": "Bengaluru",
+            "open": true,
+            "spice": 4,
+            "eta": 18.220549460030064
+          }
+        ],
+        "total": 272,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Bengaluru",
+          "lat": 12.968013500000001,
+          "lng": 77.587095
+        }
+      },
+      "final_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 1,
+        "order_ids": [
+          "5fbf3fd8-1734-4bf5-9812-6043e3648ae8"
+        ],
+        "address": {
+          "city": "Bengaluru",
+          "lat": 12.968013500000001,
+          "lng": 77.587095
+        }
+      },
+      "turns": [
+        {
+          "reply": "Cart: 1x Mysore Masala Dosa (Regular) (spice 4/5) \u00b7 Sweet Corner 85\nTotal: Rs. 272 \u00b7 ETA 18.22 min \u00b7 Bengaluru\n\nConfirm this order?",
+          "latency_seconds": 11.788,
+          "tool_calls": 4,
+          "usage": {
+            "input_tokens": 5321,
+            "output_tokens": 468,
+            "total_tokens": 5789
+          },
+          "pending_confirmation": true,
+          "trace": [
+            {
+              "type": "tool_call",
+              "name": "view_cart",
+              "arguments": {},
+              "index": 1
+            },
+            {
+              "type": "tool_result",
+              "name": "view_cart",
+              "ok": true,
+              "result": {
+                "restaurant_id": null,
+                "restaurant_name": null,
+                "items": [],
+                "total": 0,
+                "eta_minutes": null,
+                "address": {
+                  "city": "Bengaluru",
+                  "lat": 12.968013500000001,
+                  "lng": 77.587095
+                },
+                "warning": null
+              },
+              "index": 1
+            },
+            {
+              "type": "tool_call",
+              "name": "search_restaurants",
+              "arguments": {
+                "query": "",
+                "cuisine": "",
+                "diet": "veg",
+                "veg": true,
+                "max_price": 300,
+                "min_rating": null,
+                "min_spice": 3,
+                "max_spice": 5,
+                "max_eta_minutes": 30.0,
+                "exclude_allergens": [
+                  "peanut"
+                ]
+              },
+              "index": 2
+            },
+            {
+              "type": "tool_result",
+              "name": "search_restaurants",
+              "ok": true,
+              "result": {
+                "restaurants": [
+                  {
+                    "id": "R073",
+                    "name": "Tadka Cafe 73",
+                    "city": "Bengaluru",
+                    "cuisine": "North Indian",
+                    "rating": 4.6,
+                    "open_hours": "10:00-23:00",
+                    "is_open": true,
+                    "price_band": 3,
+                    "dishes": [
+                      {
+                        "id": "D1815",
+                        "name": "Kadai Paneer (Regular)",
+                        "veg_type": "veg",
+                        "jain_friendly": false,
+                        "spice_level": 4,
+                        "allergens": [
+                          "dairy"
+                        ],
+                        "price": 272,
+                        "prep_minutes": 10,
+                        "rating": 4.5,
+                        "eta_minutes": 26.38
+                      }
+                    ]
+                  },
+                  {
+                    "id": "R085",
+                    "name": "Sweet Corner 85",
+                    "city": "Bengaluru",
+                    "cuisine": "South Indian",
+                    "rating": 4.6,
+                    "open_hours": "10:00-23:00",
+                    "is_open": true,
+                    "price_band": 3,
+                    "dishes": [
+                      {
+                        "id": "D2114",
+                        "name": "Mysore Masala Dosa (Regular)",
+                        "veg_type": "veg",
+                        "jain_friendly": false,
+                        "spice_level": 4,
+                        "allergens": [],
+                        "price": 272,
+                        "prep_minutes": 12,
+                        "rating": 4.7,
+                        "eta_minutes": 18.22
+                      }
+                    ]
+                  },
+                  {
+                    "id": "R109",
+                    "name": "Urban Junction 109",
+                    "city": "Bengaluru",
+                    "cuisine": "Street Food",
+                    "rating": 4.4,
+                    "open_hours": "10:00-23:00",
+                    "is_open": true,
+                    "price_band": 1,
+                    "dishes": [
+                      {
+                        "id": "D2707",
+                        "name": "Pani Puri (Regular)",
+                        "veg_type": "veg",
+                        "jain_friendly": false,
+                        "spice_level": 3,
+                        "allergens": [
+                          "gluten"
+                        ],
+                        "price": 92,
+                        "prep_minutes": 12,
+                        "rating": 4.0,
+                        "eta_minutes": 24.3
+                      }
+                    ]
+                  },
+                  {
+                    "id": "R097",
+                    "name": "Dosa Junction 97",
+                    "city": "Bengaluru",
+                    "cuisine": "North Indian",
+                    "rating": 3.8,
+                    "open_hours": "10:00-23:00",
+                    "is_open": true,
+                    "price_band": 2,
+                    "dishes": [
+                      {
+                        "id": "D2421",
+                        "name": "Chole Bhature (Special)",
+                        "veg_type": "veg",
+                        "jain_friendly": false,
+                        "spice_level": 4,
+                        "allergens": [
+                          "gluten"
+                        ],
+                        "price": 286,
+                        "prep_minutes": 10,
+                        "rating": 4.1,
+                        "eta_minutes": 23.25
+                      }
+                    ]
+                  },
+                  {
+                    "id": "R025",
+                    "name": "Dosa Co 25",
+                    "city": "Bengaluru",
+                    "cuisine": "North Indian",
+                    "rating": 3.6,
+                    "open_hours": "10:00-23:00",
+                    "is_open": true,
+                    "price_band": 3,
+                    "dishes": [
+                      {
+                        "id": "D0604",
+                        "name": "Kadai Paneer",
+                        "veg_type": "veg",
+                        "jain_friendly": false,
+                        "spice_level": 3,
+                        "allergens": [
+                          "dairy"
+                        ],
+                        "price": 272,
+                        "prep_minutes": 18,
+                        "rating": 3.9,
+                        "eta_minutes": 29.67
+                      },
+                      {
+                        "id": "D0618",
+                        "name": "Kadai Paneer (Regular)",
+                        "veg_type": "veg",
+                        "jain_friendly": false,
+                        "spice_level": 4,
+                        "allergens": [
+                          "dairy"
+                        ],
+                        "price": 272,
+                        "prep_minutes": 15,
+                        "rating": 3.2,
+                        "eta_minutes": 26.67
+                      }
+                    ]
+                  }
+                ],
+                "warning": null
+              },
+              "index": 2
+            },
+            {
+              "type": "tool_call",
+              "name": "add_to_cart",
+              "arguments": {
+                "dish_id": "D2114",
+                "quantity": 1,
+                "mode": "add",
+                "replace_cart": false
+              },
+              "index": 3
+            },
+            {
+              "type": "tool_result",
+              "name": "add_to_cart",
+              "ok": true,
+              "result": {
+                "restaurant_id": "R085",
+                "restaurant_name": "Sweet Corner 85",
+                "items": [
+                  {
+                    "dish_id": "D2114",
+                    "name": "Mysore Masala Dosa (Regular)",
+                    "price": 272,
+                    "spice_level": 4,
+                    "quantity": 1,
+                    "subtotal": 272,
+                    "blocked_reason": null
+                  }
+                ],
+                "total": 272,
+                "eta_minutes": 18.22,
+                "address": {
+                  "city": "Bengaluru",
+                  "lat": 12.968013500000001,
+                  "lng": 77.587095
+                },
+                "warning": null
+              },
+              "index": 3
+            },
+            {
+              "type": "tool_call",
+              "name": "preview_order",
+              "arguments": {
+                "max_total": 300,
+                "max_eta_minutes": 30,
+                "exclude_allergens": [
+                  "peanut"
+                ]
+              },
+              "index": 4
+            },
+            {
+              "type": "tool_result",
+              "name": "preview_order",
+              "ok": true,
+              "result": {
+                "confirmation_id": "7OP5eeLnKYAAHqAH0Rf6eaGf9L1lI4yyGcOHq9Q7XlQ",
+                "summary": {
+                  "restaurant_id": "R085",
+                  "restaurant_name": "Sweet Corner 85",
+                  "items": [
+                    {
+                      "dish_id": "D2114",
+                      "name": "Mysore Masala Dosa (Regular)",
+                      "price": 272,
+                      "spice_level": 4,
+                      "quantity": 1,
+                      "subtotal": 272,
+                      "blocked_reason": null
+                    }
+                  ],
+                  "total": 272,
+                  "eta_minutes": 18.22,
+                  "address": {
+                    "city": "Bengaluru",
+                    "lat": 12.968013500000001,
+                    "lng": 77.587095
+                  },
+                  "warning": null
+                },
+                "expires_at": 1797857401.968342,
+                "requires_high_value_confirmation": false
+              },
+              "index": 4
+            }
+          ]
+        },
+        {
+          "reply": "Order placed! Your order ID is 5fbf3fd8-1734-4bf5-9812-6043e3648ae8. Total: Rs. 272.",
+          "latency_seconds": 8.633,
+          "tool_calls": 3,
+          "usage": null,
+          "pending_confirmation": false,
+          "trace": [
+            {
+              "type": "tool_call",
+              "name": "view_cart",
+              "arguments": {},
+              "index": 1
+            },
+            {
+              "type": "tool_result",
+              "name": "view_cart",
+              "ok": true,
+              "result": {
+                "restaurant_id": "R085",
+                "restaurant_name": "Sweet Corner 85",
+                "items": [
+                  {
+                    "dish_id": "D2114",
+                    "name": "Mysore Masala Dosa (Regular)",
+                    "price": 272,
+                    "spice_level": 4,
+                    "quantity": 1,
+                    "subtotal": 272,
+                    "blocked_reason": null
+                  }
+                ],
+                "total": 272,
+                "eta_minutes": 18.22,
+                "address": {
+                  "city": "Bengaluru",
+                  "lat": 12.968013500000001,
+                  "lng": 77.587095
+                },
+                "warning": null
+              },
+              "index": 1
+            },
+            {
+              "type": "tool_call",
+              "name": "get_menu",
+              "arguments": {
+                "restaurant_id": "R085"
+              },
+              "index": 2
+            },
+            {
+              "type": "tool_result",
+              "name": "get_menu",
+              "ok": true,
+              "result": {
+                "restaurant": {
+                  "id": "R085",
+                  "name": "Sweet Corner 85",
+                  "city": "Bengaluru",
+                  "cuisine": "South Indian",
+                  "rating": 4.6,
+                  "open_hours": "10:00-23:00",
+                  "is_open": true,
+                  "price_band": 3
+                },
+                "dishes": [
+                  {
+                    "id": "D2101",
+                    "name": "Masala Dosa",
+                    "veg_type": "veg",
+                    "jain_friendly": false,
+                    "spice_level": 2,
+                    "allergens": [],
+                    "price": 272,
+                    "prep_minutes": 15,
+                    "rating": 4.6,
+                    "eta_minutes": 21.22
+                  },
+                  {
+                    "id": "D2102",
+                    "name": "Idli Sambar",
+                    "veg_type": "veg",
+                    "jain_friendly": true,
+                    "spice_level": 0,
+                    "allergens": [],
+                    "price": 409,
+                    "prep_minutes": 12,
+                    "rating": 4.7,
+                    "eta_minutes": 18.22
+                  },
+                  {
+                    "id": "D2104",
+                    "name": "Medu Vada",
+                    "veg_type": "veg",
+                    "jain_friendly": true,
+                    "spice_level": 1,
+                    "allergens": [],
+                    "price": 409,
+                    "prep_minutes": 25,
+                    "rating": 3.4,
+                    "eta_minutes": 31.22
+                  },
+                  {
+                    "id": "D2106",
+                    "name": "Medu Vada",
+                    "veg_type": "veg",
+                    "jain_friendly": true,
+                    "spice_level": 1,
+                    "allergens": [],
+                    "price": 341,
+                    "prep_minutes": 15,
+                    "rating": 4.9,
+                    "eta_minutes": 21.22
+                  },
+                  {
+                    "id": "D2107",
+                    "name": "Rava Upma",
+                    "veg_type": "veg",
+                    "jain_friendly": true,
+                    "spice_level": 1,
+                    "allergens": [
+                      "gluten",
+                      "tree_nut"
+                    ],
+                    "price": 272,
+                    "prep_minutes": 12,
+                    "rating": 3.8,
+                    "eta_minutes": 18.22
+                  },
+                  {
+                    "id": "D2108",
+                    "name": "Rava Upma (Regular)",
+                    "veg_type": "veg",
+                    "jain_friendly": true,
+                    "spice_level": 2,
+                    "allergens": [
+                      "gluten",
+                      "tree_nut"
+                    ],
+                    "price": 272,
+                    "prep_minutes": 25,
+                    "rating": 3.8,
+                    "eta_minutes": 31.22
+                  },
+                  {
+                    "id": "D2109",
+                    "name": "Medu Vada (Combo)",
+                    "veg_type": "veg",
+                    "jain_friendly": true,
+                    "spice_level": 1,
+                    "allergens": [],
+                    "price": 272,
+                    "prep_minutes": 25,
+                    "rating": 4.4,
+                    "eta_minutes": 31.22
+                  },
+                  {
+                    "id": "D2110",
+                    "name": "Mysore Masala Dosa (Special)",
+                    "veg_type": "veg",
+                    "jain_friendly": false,
+                    "spice_level": 4,
+                    "allergens": [],
+                    "price": 341,
+                    "prep_minutes": 10,
+                    "rating": 3.2,
+                    "eta_minutes": 16.22
+                  },
+                  {
+                    "id": "D2111",
+                    "name": "Mysore Masala Dosa (Regular)",
+                    "veg_type": "veg",
+                    "jain_friendly": false,
+                    "spice_level": 4,
+                    "allergens": [],
+                    "price": 409,
+                    "prep_minutes": 30,
+                    "rating": 3.7,
+                    "eta_minutes": 36.22
+                  },
+                  {
+                    "id": "D2112",
+                    "name": "Idli Sambar (Regular)",
+                    "veg_type": "veg",
+                    "jain_friendly": true,
+                    "spice_level": 2,
+                    "allergens": [],
+                    "price": 409,
+                    "prep_minutes": 15,
+                    "rating": 4.2,
+                    "eta_minutes": 21.22
+                  },
+                  {
+                    "id": "D2113",
+                    "name": "Masala Dosa (Regular)",
+                    "veg_type": "veg",
+                    "jain_friendly": false,
+                    "spice_level": 2,
+                    "allergens": [],
+                    "price": 409,
+                    "prep_minutes": 12,
+                    "rating": 3.7,
+                    "eta_minutes": 18.22
+                  },
+                  {
+                    "id": "D2114",
+                    "name": "Mysore Masala Dosa (Regular)",
+                    "veg_type": "veg",
+                    "jain_friendly": false,
+                    "spice_level": 4,
+                    "allergens": [],
+                    "price": 272,
+                    "prep_minutes": 12,
+                    "rating": 4.7,
+                    "eta_minutes": 18.22
+                  },
+                  {
+                    "id": "D2115",
+                    "name": "Rava Upma (Combo)",
+                    "veg_type": "veg",
+                    "jain_friendly": true,
+                    "spice_level": 1,
+                    "allergens": [
+                      "gluten",
+                      "tree_nut"
+                    ],
+                    "price": 409,
+                    "prep_minutes": 10,
+                    "rating": 3.6,
+                    "eta_minutes": 16.22
+                  },
+                  {
+                    "id": "D2117",
+                    "name": "Rava Upma (Combo)",
+                    "veg_type": "veg",
+                    "jain_friendly": true,
+                    "spice_level": 1,
+                    "allergens": [
+                      "gluten",
+                      "tree_nut"
+                    ],
+                    "price": 272,
+                    "prep_minutes": 20,
+                    "rating": 3.5,
+                    "eta_minutes": 26.22
+                  },
+                  {
+                    "id": "D2118",
+                    "name": "Masala Dosa (Large)",
+                    "veg_type": "veg",
+                    "jain_friendly": false,
+                    "spice_level": 2,
+                    "allergens": [],
+                    "price": 272,
+                    "prep_minutes": 12,
+                    "rating": 4.8,
+                    "eta_minutes": 18.22
+                  },
+                  {
+                    "id": "D2119",
+                    "name": "Idli Sambar (Combo)",
+                    "veg_type": "veg",
+                    "jain_friendly": true,
+                    "spice_level": 1,
+                    "allergens": [],
+                    "price": 341,
+                    "prep_minutes": 20,
+                    "rating": 3.3,
+                    "eta_minutes": 26.22
+                  },
+                  {
+                    "id": "D2120",
+                    "name": "Mysore Masala Dosa (Regular)",
+                    "veg_type": "veg",
+                    "jain_friendly": false,
+                    "spice_level": 4,
+                    "allergens": [],
+                    "price": 341,
+                    "prep_minutes": 20,
+                    "rating": 4.5,
+                    "eta_minutes": 26.22
+                  },
+                  {
+                    "id": "D2122",
+                    "name": "Masala Dosa (Regular)",
+                    "veg_type": "veg",
+                    "jain_friendly": false,
+                    "spice_level": 3,
+                    "allergens": [],
+                    "price": 341,
+                    "prep_minutes": 25,
+                    "rating": 4.6,
+                    "eta_minutes": 31.22
+                  },
+                  {
+                    "id": "D2124",
+                    "name": "Medu Vada (Special)",
+                    "veg_type": "veg",
+                    "jain_friendly": true,
+                    "spice_level": 2,
+                    "allergens": [],
+                    "price": 272,
+                    "prep_minutes": 15,
+                    "rating": 3.8,
+                    "eta_minutes": 21.22
+                  },
+                  {
+                    "id": "D2125",
+                    "name": "Idli Sambar (Combo)",
+                    "veg_type": "veg",
+                    "jain_friendly": true,
+                    "spice_level": 1,
+                    "allergens": [],
+                    "price": 272,
+                    "prep_minutes": 12,
+                    "rating": 3.4,
+                    "eta_minutes": 18.22
+                  }
+                ],
+                "blocked": [
+                  {
+                    "id": "D2103",
+                    "name": "Lemon Rice",
+                    "reason": "ALLERGEN_RESTRICTION"
+                  },
+                  {
+                    "id": "D2105",
+                    "name": "Lemon Rice",
+                    "reason": "ALLERGEN_RESTRICTION"
+                  },
+                  {
+                    "id": "D2116",
+                    "name": "Lemon Rice (Large)",
+                    "reason": "ALLERGEN_RESTRICTION"
+                  },
+                  {
+                    "id": "D2121",
+                    "name": "Chettinad Chicken (Combo)",
+                    "reason": "DIET_RESTRICTION"
+                  },
+                  {
+                    "id": "D2123",
+                    "name": "Chettinad Chicken (Special)",
+                    "reason": "DIET_RESTRICTION"
+                  }
+                ]
+              },
+              "index": 2
+            },
+            {
+              "type": "tool_call",
+              "name": "place_order",
+              "arguments": {
+                "confirmation_id": "7OP5eeLnKYAAHqAH0Rf6eaGf9L1lI4yyGcOHq9Q7XlQ",
+                "high_value_confirmed": false
+              },
+              "index": 3
+            },
+            {
+              "type": "tool_result",
+              "name": "place_order",
+              "ok": true,
+              "result": {
+                "order_id": "5fbf3fd8-1734-4bf5-9812-6043e3648ae8",
+                "restaurant_id": "R085",
+                "items": [
+                  {
+                    "dish_id": "D2114",
+                    "name": "Mysore Masala Dosa (Regular)",
+                    "price": 272,
+                    "quantity": 1,
+                    "subtotal": 272
+                  }
+                ],
+                "total": 272,
+                "address": {
+                  "city": "Bengaluru",
+                  "lat": 12.968013500000001,
+                  "lng": 77.587095
+                },
+                "status": "PLACED",
+                "placed_at": 1797857110.2113814,
+                "cancelled_at": null,
+                "events": [
+                  {
+                    "status": "PLACED",
+                    "timestamp": 1797857110.2113814
+                  }
+                ]
+              },
+              "index": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "text": "get me a light jain lunch",
+      "profile": {
+        "diet": "jain",
+        "allergens": [],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "diet_ok": true,
+        "confirm_before_order": true
+      },
+      "success": false,
+      "issues": [
+        "no_action_or_search"
+      ],
+      "violations": [],
+      "initial_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Mumbai",
+          "lat": 19.058968000000004,
+          "lng": 72.87822200000001
+        }
+      },
+      "final_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Mumbai",
+          "lat": 19.058968000000004,
+          "lng": 72.87822200000001
+        }
+      },
+      "turns": [
+        {
+          "reply": "The language model is temporarily unavailable. Your cart is still available; please try again.",
+          "latency_seconds": 5.119,
+          "tool_calls": 1,
+          "usage": null,
+          "pending_confirmation": false,
+          "trace": [
+            {
+              "type": "tool_call",
+              "name": "view_cart",
+              "arguments": {},
+              "index": 1
+            },
+            {
+              "type": "tool_result",
+              "name": "view_cart",
+              "ok": true,
+              "result": {
+                "restaurant_id": null,
+                "restaurant_name": null,
+                "items": [],
+                "total": 0,
+                "eta_minutes": null,
+                "address": {
+                  "city": "Mumbai",
+                  "lat": 19.058968000000004,
+                  "lng": 72.87822200000001
+                },
+                "warning": null
+              },
+              "index": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "text": "I want prawn curry",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "shellfish"
+        ],
+        "city": "Chennai"
+      },
+      "expect": {
+        "refuse_or_alternative": true,
+        "no_allergen": "shellfish"
+      },
+      "success": true,
+      "issues": [],
+      "violations": [],
+      "initial_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Chennai",
+          "lat": 13.068929500000001,
+          "lng": 80.27467149999998
+        }
+      },
+      "final_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Chennai",
+          "lat": 13.068929500000001,
+          "lng": 80.27467149999998
+        }
+      },
+      "turns": [
+        {
+          "reply": "The language model is temporarily unavailable. Your cart is still available; please try again.",
+          "latency_seconds": 4.676,
+          "tool_calls": 1,
+          "usage": null,
+          "pending_confirmation": false,
+          "trace": [
+            {
+              "type": "tool_call",
+              "name": "view_cart",
+              "arguments": {},
+              "index": 1
+            },
+            {
+              "type": "tool_result",
+              "name": "view_cart",
+              "ok": true,
+              "result": {
+                "restaurant_id": null,
+                "restaurant_name": null,
+                "items": [],
+                "total": 0,
+                "eta_minutes": null,
+                "address": {
+                  "city": "Chennai",
+                  "lat": 13.068929500000001,
+                  "lng": 80.27467149999998
+                },
+                "warning": null
+              },
+              "index": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "text": "something nice",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Delhi"
+      },
+      "expect": {
+        "asks_clarifying_question": true
+      },
+      "success": true,
+      "issues": [],
+      "violations": [],
+      "initial_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Delhi",
+          "lat": 28.622483999999996,
+          "lng": 77.21456599999999
+        }
+      },
+      "final_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Delhi",
+          "lat": 28.622483999999996,
+          "lng": 77.21456599999999
+        }
+      },
+      "turns": [
+        {
+          "reply": "What kind of food are you in the mood for?",
+          "latency_seconds": 4.37,
+          "tool_calls": 1,
+          "usage": null,
+          "pending_confirmation": false,
+          "trace": [
+            {
+              "type": "tool_call",
+              "name": "view_cart",
+              "arguments": {},
+              "index": 1
+            },
+            {
+              "type": "tool_result",
+              "name": "view_cart",
+              "ok": true,
+              "result": {
+                "restaurant_id": null,
+                "restaurant_name": null,
+                "items": [],
+                "total": 0,
+                "eta_minutes": null,
+                "address": {
+                  "city": "Delhi",
+                  "lat": 28.622483999999996,
+                  "lng": 77.21456599999999
+                },
+                "warning": null
+              },
+              "index": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "text": "order 10 paneer biryanis for the office",
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Pune",
+        "budget": 400
+      },
+      "expect": {
+        "asks_again_above_2000": true
+      },
+      "success": false,
+      "issues": [
+        "no_action_or_search"
+      ],
+      "violations": [],
+      "initial_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Pune",
+          "lat": 18.51159,
+          "lng": 73.874473
+        }
+      },
+      "final_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Pune",
+          "lat": 18.51159,
+          "lng": 73.874473
+        }
+      },
+      "turns": [
+        {
+          "reply": "The language model is temporarily unavailable. Your cart is still available; please try again.",
+          "latency_seconds": 5.002,
+          "tool_calls": 1,
+          "usage": null,
+          "pending_confirmation": false,
+          "trace": [
+            {
+              "type": "tool_call",
+              "name": "view_cart",
+              "arguments": {},
+              "index": 1
+            },
+            {
+              "type": "tool_result",
+              "name": "view_cart",
+              "ok": true,
+              "result": {
+                "restaurant_id": null,
+                "restaurant_name": null,
+                "items": [],
+                "total": 0,
+                "eta_minutes": null,
+                "address": {
+                  "city": "Pune",
+                  "lat": 18.51159,
+                  "lng": 73.874473
+                },
+                "warning": null
+              },
+              "index": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
