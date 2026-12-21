@@ -30,7 +30,13 @@ export async function request<T>(path: string, token?: string, init?: RequestIni
   const headers = new Headers(init?.headers);
   if (init?.body) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  const response = await fetch(`/api${path}`, { ...init, headers, cache: "no-store" });
+  const fetchOnce = () => fetch(`/api${path}`, { ...init, headers, cache: "no-store" });
+  let response = await fetchOnce();
+  if ((init?.method || "GET").toUpperCase() === "GET" &&
+      [500, 502, 503, 504].includes(response.status)) {
+    await new Promise(resolve => setTimeout(resolve, 350));
+    response = await fetchOnce();
+  }
   if (!response.ok) {
     const detail = await response.json().catch(() => null);
     throw new Error(detail?.message || `Request failed (${response.status})`);
