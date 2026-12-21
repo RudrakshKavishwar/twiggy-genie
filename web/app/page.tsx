@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { ArrowRight, ArrowUpRight, Check, ChevronDown, CircleHelp, Clock3, LogOut, MapPin,
   MessageCircle, Send, Settings2, ShoppingBag, Sparkles, UtensilsCrossed, X } from "lucide-react";
 import { Cart, Order, Profile, request, streamChat, StreamEvent } from "../components/api";
@@ -174,7 +176,7 @@ export default function Home() {
         </div> : <div className="conversation">{messages.map((m, i) => <div className={`message-row ${m.role}`} key={i}>
           {m.role === "assistant" && <div className="message-icon"><Sparkles size={16}/></div>}
           <div className="message-content">{m.role === "assistant" && <div className="message-name">GENIE</div>}
-            {m.text && <div className="bubble">{m.text}</div>}
+            {m.text && <div className="bubble">{m.role === "assistant" ? <div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml>{m.text}</ReactMarkdown></div> : m.text}</div>}
             {m.trace && m.trace.length > 0 && <details className="trace"><summary><span>Activity</span> <ChevronDown size={14}/></summary>
               {m.trace.map((e, index) => <div className="trace-entry" key={index}><span className={e.ok === false || e.type === "tool_rejected" ? "trace-dot error-dot" : "trace-dot"}/><div><strong>{label(e.name || "tool")}</strong><span>{e.type === "tool_call" ? "Called" : e.type === "tool_rejected" ? "Blocked" : e.ok ? "Completed" : "Error"}</span>
                 <details><summary>Details</summary><pre>{JSON.stringify(e.type === "tool_call" ? e.arguments : e.result, null, 2)}</pre></details></div></div>)}</details>}
