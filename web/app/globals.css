@@ -83,3 +83,29 @@ button:focus-visible,input:focus-visible,select:focus-visible { outline:3px soli
   letter-spacing:-.055em;
 }
 .brand,.welcome-logo { font-weight:800; }
+
+.checkout-confirm {
+  margin-top:24px;
+  padding:20px;
+  border:1px solid #ffd0b7;
+  border-radius:16px;
+  background:#fff9f5;
+}
+.checkout-confirm>div { margin-top:0; }
+.checkout-confirm-heading { display:flex; align-items:flex-start; gap:13px; }
+.checkout-confirm .checkout-confirm-icon { flex:none; width:38px; height:38px; display:grid; place-items:center; border-radius:12px; background:#ffe7d8; color:#c94b08; }
+.checkout-confirm-heading b { font-size:16px; line-height:1.3; }
+.checkout-confirm-heading span:not(.checkout-confirm-icon) { font-size:12px; line-height:1.5; margin-top:4px; }
+.checkout-confirm .checkout-confirm-actions { display:flex; gap:10px; margin-top:18px; }
+.checkout-confirm-actions button { min-height:44px; border-radius:10px; padding:11px 16px; border:1px solid transparent; font-weight:700; display:inline-flex; align-items:center; justify-content:center; gap:9px; transition:transform .15s,background .15s; }
+.checkout-confirm-actions button:hover:not(:disabled) { transform:translateY(-1px); }
+.checkout-confirm-actions .confirm-yes { flex:1; background:var(--orange); color:#fff; box-shadow:0 7px 16px #ff6b1a2e; }
+.checkout-confirm-actions .confirm-yes:hover:not(:disabled) { background:#e95d0e; }
+.checkout-confirm-actions .confirm-no { margin-left:0; background:#fff; color:var(--plum); border-color:#ded0df; }
+.checkout-confirm-actions .confirm-no:hover:not(:disabled) { background:#f7eff8; }
+.checkout-confirm p { margin:12px 0 0; color:#76687b; font-size:11px; text-align:center; }
+@media (max-width:540px) {
+  .checkout-confirm { padding:17px; }
+  .checkout-confirm .checkout-confirm-actions { flex-direction:column; }
+  .checkout-confirm-actions button { width:100%; }
+}
