@@ -17,7 +17,7 @@ Graded assessment (India AI Open R2, AI Engineer). Correctness and safety beat f
 4. Eval script, README, ARCHITECTURE.md, tests, live deployment, public GitHub repo.
 
 ## Stack
-- Backend: Python 3.12, FastAPI, official MCP Python SDK, SQLAlchemy 2, Postgres (Neon; SQLite for local tests).
+- Backend: Python 3.13, FastAPI, official MCP Python SDK, SQLAlchemy 2, Postgres (Neon; SQLite for local tests).
 - Agent: LangGraph + a tool-calling LLM set by env (`LLM_PROVIDER`, `LLM_MODEL`, key). Default to a free-tier Gemini or Groq model.
 - Frontend: Next.js + TypeScript + Tailwind.
 - One backend service serves `/api` and `/mcp`. Deploy: Render (backend), Vercel (web), Neon (DB). Dockerfile for backend.

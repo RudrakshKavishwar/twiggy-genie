@@ -134,3 +134,87 @@ class MenuResponse(BaseModel):
     restaurant: RestaurantView
     dishes: list[DishView]
     blocked: list[BlockedDish]
+
+
+class CartChange(Input):
+    dish_id: str = Field(min_length=1, max_length=32)
+    quantity: int = Field(strict=True)
+    mode: Literal["add", "set"] = "add"
+    replace_cart: bool = Field(default=False, strict=True)
+
+
+class PreviewInput(Input):
+    max_total: int | None = Field(default=None, gt=0, strict=True)
+    max_eta_minutes: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    exclude_allergens: list[str] = Field(default_factory=list)
+
+    @field_validator("exclude_allergens")
+    @classmethod
+    def allergens_alias(cls, value: list[str]) -> list[str]:
+        return normalize_allergens(value)
+
+
+class PlaceInput(Input):
+    confirmation_id: str = Field(min_length=1, max_length=128)
+    high_value_confirmed: bool = Field(default=False, strict=True)
+
+
+class AddressView(BaseModel):
+    city: str
+    lat: float
+    lng: float
+
+
+class CartItemView(BaseModel):
+    dish_id: str
+    name: str
+    price: int
+    spice_level: int
+    quantity: int
+    subtotal: int
+    blocked_reason: str | None = None
+
+
+class CartView(BaseModel):
+    restaurant_id: str | None
+    restaurant_name: str | None
+    items: list[CartItemView]
+    total: int
+    eta_minutes: float | None
+    address: AddressView
+    warning: str | None = None
+
+
+class PreviewResponse(BaseModel):
+    confirmation_id: str
+    summary: CartView
+    expires_at: float
+    requires_high_value_confirmation: bool
+
+
+OrderStatus = Literal["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"]
+
+
+class OrderItemView(BaseModel):
+    dish_id: str
+    name: str
+    price: int
+    quantity: int
+    subtotal: int
+
+
+class EventView(BaseModel):
+    status: OrderStatus
+    timestamp: float
+
+
+class OrderView(BaseModel):
+    order_id: str
+    restaurant_id: str
+    items: list[OrderItemView]
+    total: int
+    address: AddressView
+    status: OrderStatus
+    placed_at: float
+    cancelled_at: float | None
+    events: list[EventView]

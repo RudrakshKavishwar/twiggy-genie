@@ -1,14 +1,10 @@
-from fastapi import HTTPException
+from backend.app.errors import fail
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.models import Dish, Profile, Restaurant
 from backend.app.schemas import BlockedDish, DishView, MenuResponse, RestaurantView, SearchFilters, SearchResponse, SearchResult
 from backend.policy import dish_block, eta_minutes
-
-
-def fail(code: str, message: str, suggestion: str, status: int = 400):
-    raise HTTPException(status, detail={"code": code, "message": message, "suggestion": suggestion})
 
 
 def dish_view(dish: Dish, eta: float) -> DishView:

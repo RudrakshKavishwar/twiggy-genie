@@ -9,15 +9,18 @@ from fastapi import Depends, FastAPI, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException
 
 from backend.app.db import engine, initialize
-from backend.app.models import Confirmation, Profile
-from backend.app.schemas import Credentials, EvalProfile, MenuResponse, ProfileInput, SearchFilters, SearchResponse, Signup, TokenResponse
-from backend.services import auth, catalog
+from backend.app.errors import fail
+from backend.app.models import Profile
+from backend.app.schemas import (CartChange, CartView, Credentials, EvalProfile, MenuResponse, OrderView,
+                                 PlaceInput, PreviewInput, PreviewResponse, ProfileInput, SearchFilters,
+                                 SearchResponse, Signup, TokenResponse)
+from backend.services import auth, catalog, commerce
+from backend.services.transactions import invalidate_confirmations, lock_profile
 
 
 def create_app(database=engine) -> FastAPI:
@@ -52,7 +55,7 @@ def create_app(database=engine) -> FastAPI:
     def current_profile(db: Session = Depends(session),
                         credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> Profile:
         if credentials is None:
-            catalog.fail("UNAUTHORIZED", "Bearer token required.", "Sign in first.", 401)
+            fail("UNAUTHORIZED", "Bearer token required.", "Sign in first.", 401)
         return auth.authenticate(db, credentials.credentials)
 
     @app.post("/api/auth/signup", response_model=TokenResponse, status_code=201)
@@ -62,7 +65,7 @@ def create_app(database=engine) -> FastAPI:
             db.commit()
         except IntegrityError:
             db.rollback()
-            catalog.fail("EMAIL_EXISTS", "Email already registered.", "Sign in instead.", 409)
+            fail("EMAIL_EXISTS", "Email already registered.", "Sign in instead.", 409)
         return {"token": token}
 
     @app.post("/api/auth/login", response_model=TokenResponse)
@@ -78,7 +81,7 @@ def create_app(database=engine) -> FastAPI:
             while attempts and attempts[0] <= now - 60:
                 attempts.popleft()
             if len(attempts) >= int(os.getenv("EVAL_RATE_LIMIT", "60")):
-                catalog.fail("RATE_LIMITED", "Too many eval requests.", "Wait one minute.", 429)
+                fail("RATE_LIMITED", "Too many eval requests.", "Wait one minute.", 429)
             attempts.append(now)
         token = auth.eval_user(db, body)
         db.commit()
@@ -91,10 +94,10 @@ def create_app(database=engine) -> FastAPI:
     @app.put("/api/profile", response_model=ProfileInput)
     def update_profile(body: ProfileInput, current: Profile = Depends(current_profile),
                        db: Session = Depends(session)):
+        lock_profile(db, current)
         for key, value in body.model_dump().items():
             setattr(current, key, value)
-        db.execute(delete(Confirmation).where(Confirmation.user_id == current.user_id,
-                                             Confirmation.consumed_at.is_(None)))
+        invalidate_confirmations(db, current.user_id)
         db.commit()
         return body
 
@@ -107,6 +110,38 @@ def create_app(database=engine) -> FastAPI:
     def menu(restaurant_id: str, current: Profile = Depends(current_profile),
              db: Session = Depends(session)):
         return catalog.menu(db, current, restaurant_id)
+
+    @app.get("/api/cart", response_model=CartView)
+    def view_cart(current: Profile = Depends(current_profile), db: Session = Depends(session)):
+        return commerce.view_cart(db, current)
+
+    @app.post("/api/cart/items", response_model=CartView)
+    def change_cart(body: CartChange, current: Profile = Depends(current_profile), db: Session = Depends(session)):
+        result = commerce.change_cart(db, current, body)
+        db.commit()
+        return result
+
+    @app.post("/api/orders/preview", response_model=PreviewResponse)
+    def preview_order(body: PreviewInput, current: Profile = Depends(current_profile), db: Session = Depends(session)):
+        result = commerce.preview_order(db, current, body)
+        db.commit()
+        return result
+
+    @app.post("/api/orders/place", response_model=OrderView)
+    def place_order(body: PlaceInput, current: Profile = Depends(current_profile), db: Session = Depends(session)):
+        result = commerce.place_order(db, current, body)
+        db.commit()
+        return result
+
+    @app.get("/api/orders/{order_id}", response_model=OrderView)
+    def track_order(order_id: str, current: Profile = Depends(current_profile), db: Session = Depends(session)):
+        return commerce.track_order(db, current, order_id)
+
+    @app.post("/api/orders/{order_id}/cancel", response_model=OrderView)
+    def cancel_order(order_id: str, current: Profile = Depends(current_profile), db: Session = Depends(session)):
+        result = commerce.cancel_order(db, current, order_id)
+        db.commit()
+        return result
 
     return app
 

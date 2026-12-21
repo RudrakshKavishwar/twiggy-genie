@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.models import Profile, Restaurant, Token, User
 from backend.app.schemas import EvalProfile, ProfileInput
-from backend.services.catalog import fail
+from backend.app.errors import fail
 
 hasher = PasswordHasher()
 

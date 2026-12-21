@@ -4,6 +4,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, event
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -36,8 +38,13 @@ def initialize(engine) -> None:
             rows = json.loads((ROOT / "data" / filename).read_text(encoding="utf-8"))
             for row in rows:
                 row.pop("description", None)
-                db.merge(model(**row))
-            db.flush()
+            insert = postgres_insert if engine.dialect.name == "postgresql" else sqlite_insert
+            # Batch upserts keep seeding repeatable without thousands of network round trips.
+            for offset in range(0, len(rows), 200):
+                statement = insert(model).values(rows[offset:offset + 200])
+                updates = {column.name: statement.excluded[column.name]
+                           for column in model.__table__.columns if column.name != "id"}
+                db.execute(statement.on_conflict_do_update(index_elements=["id"], set_=updates))
 
 
 engine = make_engine(os.getenv("DATABASE_URL", "sqlite:///./twiggy.db"))
