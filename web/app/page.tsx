@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ArrowRight, ArrowUpRight, Check, ChevronDown, CircleHelp, Clock3, LogOut, MapPin,
-  MessageCircle, Send, Settings2, ShoppingBag, Sparkles, UtensilsCrossed, X } from "lucide-react";
+  MessageCircle, Send, Settings2, ShoppingBag, Sparkles, UtensilsCrossed, X, Plus, Zap, Leaf, Flame, Salad } from "lucide-react";
 import { Cart, Order, Profile, request, streamChat, StreamEvent } from "../components/api";
 
 const cities = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
@@ -81,6 +81,7 @@ export default function Home() {
   const [orderId, setOrderId] = useState("");
   const [order, setOrder] = useState<Order | null>(null);
   const [pending, setPending] = useState(false);
+  const [mood, setMood] = useState("For you");
   const abort = useRef<AbortController | null>(null);
   const messageEnd = useRef<HTMLDivElement>(null);
 
@@ -157,12 +158,13 @@ export default function Home() {
   if (!token) return <Auth onAuth={login}/>;
   return <div className="app-shell">
     <aside className="sidebar"><div className="brand"><span className="brand-icon"><Sparkles size={19}/></span><strong>twiggy<span>genie</span></strong></div>
-      <div className="side-section">YOUR SPACE</div><nav>
+      <button className="new-chat" disabled={busy} onClick={() => { setScreen("chat"); setMessages([]); setSessionId(null); setPending(false); }}><Plus size={17}/> New conversation</button>
+      <div className="side-section">EXPLORE</div><nav>
         <button className={screen === "chat" ? "nav-item active" : "nav-item"} onClick={() => setScreen("chat")}><MessageCircle size={18}/> Chat with Genie</button>
         <button className={screen === "orders" ? "nav-item active" : "nav-item"} onClick={() => setScreen("orders")}><ShoppingBag size={18}/> Your orders</button>
         <button className={screen === "profile" ? "nav-item active" : "nav-item"} onClick={() => setScreen("profile")}><Settings2 size={18}/> Preferences</button>
       </nav>
-      <div className="side-bottom"><div className="side-callout"><Sparkles size={18}/><p>Good food, made simple.</p><span>Your preferences are always part of the plan.</span></div>
+      <div className="side-bottom"><div className="side-callout"><span className="callout-star">✳</span><p>A little more<br/>delicious.</p><span>Good food, good mood, all you.</span></div>
         <button className="logout" onClick={logout}><LogOut size={17}/> Sign out</button></div>
     </aside>
     <main className="main-area">
@@ -171,8 +173,11 @@ export default function Home() {
       </header>
       {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><X size={16}/></button></div>}
       {screen === "chat" && <div className="workspace"><section className="chat-area">
-        {messages.length === 0 ? <div className="welcome"><div className="welcome-mark"><Sparkles size={28}/></div><div className="eyebrow"><span className="dot"/> READY WHEN YOU ARE</div><h1>What are you<br/><em>craving today?</em></h1><p>Tell me what sounds good. I&apos;ll find something that fits your tastes, budget, and dietary needs.</p>
-          <div className="suggestions"><span>NEED A LITTLE INSPIRATION?</span><div>{["Something vegetarian under ₹300", "Find me a comforting biryani", "A mild dinner, please"].map(s => <button key={s} onClick={() => send(s)} disabled={busy}>{s}<ArrowUpRight size={15}/></button>)}</div></div>
+        {messages.length === 0 ? <div className="welcome">
+          <div className="welcome-hero"><div className="hero-copy"><div className="hero-badge"><Sparkles size={13}/> YOUR PERSONAL FOOD GENIE</div><h1>Good food.<br/><em>Great mood.</em></h1><p>Tell me what you&apos;re craving. I&apos;ll bring the delicious ideas.</p><div className="hero-scribble" aria-hidden="true">✳</div></div><div className="hero-image" role="img" aria-label="A colourful Indian meal with dosa and chutneys"/></div>
+          <div className="discover-heading"><div><div className="eyebrow">LET&apos;S FIND YOUR NEXT FAVOURITE</div><h2>What&apos;s the vibe?</h2></div><span>Pick a mood to get started <ArrowRight size={15}/></span></div>
+          <div className="mood-tabs" aria-label="Food inspiration">{["For you", "Comfort food", "Veggie", "Bring the heat"].map((option, i) => <button key={option} className={mood === option ? "mood active" : "mood"} onClick={() => setMood(option)} aria-pressed={mood === option}>{i === 0 ? <Sparkles size={15}/> : i === 1 ? <UtensilsCrossed size={15}/> : i === 2 ? <Leaf size={15}/> : <Flame size={15}/>} {option}</button>)}</div>
+          <div className="suggestions"><div>{(mood === "Comfort food" ? ["Find me a comforting biryani", "Something warm and filling"] : mood === "Veggie" ? ["Something vegetarian under ₹300", "Find a Jain meal"] : mood === "Bring the heat" ? ["Find something spicy under ₹300", "I want a spicy dinner"] : ["Something vegetarian under ₹300", "Find me a comforting biryani", "A mild dinner, please"]).map((s, i) => <button key={s} onClick={() => send(s)} disabled={busy}><span className={"suggest-icon icon-" + i}>{i === 0 ? <Salad size={21}/> : i === 1 ? <UtensilsCrossed size={21}/> : <Zap size={21}/>}</span><span><small>ASK GENIE</small><strong>{s}</strong></span><ArrowUpRight className="suggest-arrow" size={18}/></button>)}</div></div>
         </div> : <div className="conversation">{messages.map((m, i) => <div className={`message-row ${m.role}`} key={i}>
           {m.role === "assistant" && <div className="message-icon"><Sparkles size={16}/></div>}
           <div className="message-content">{m.role === "assistant" && <div className="message-name">GENIE</div>}
@@ -189,8 +194,8 @@ export default function Home() {
           <div className="cart-divider"/><div className="total-row"><span>Item total</span><strong>{money(cart.total)}</strong></div><div className="total-row muted"><span>Delivery &amp; fees</span><span>₹0</span></div><div className="cart-divider"/><div className="total-row total"><span>Total</span><strong>{money(cart.total)}</strong></div>
           {cart.eta_minutes !== null && <div className="eta"><Clock3 size={16}/> Estimated delivery <strong>{Math.ceil(cart.eta_minutes)} min</strong></div>}
           {cart.warning && <p className="warning">{cart.warning}</p>}
-          {pending && <div className="pending"><CircleHelp size={17}/> Reply “yes” in chat to confirm the displayed preview.</div>}
-        </div> : <div className="empty-cart"><div className="empty-illustration"><ShoppingBag size={34} strokeWidth={1.25}/><span>✦</span></div><h3>A little empty here</h3><p>Tell Genie what you&apos;re craving and your picks will show up here.</p></div>}
+          {pending && <div className="pending"><CircleHelp size={17}/><div>Review the preview in chat, then confirm.<button disabled={busy} onClick={() => send("yes")}>Confirm in chat <ArrowRight size={15}/></button></div></div>}
+        </div> : <div className="empty-cart"><div className="empty-illustration"><ShoppingBag size={38} strokeWidth={1.25}/><span>✳</span></div><h3>Your next favourite<br/>starts here.</h3><p>Ask Genie for a little inspiration. Your picks will land right here.</p><button className="empty-action" onClick={() => { setScreen("chat"); document.querySelector<HTMLInputElement>("[aria-label='Message Genie']")?.focus(); }}>Let&apos;s find food <ArrowRight size={15}/></button></div>}
         <div className="cart-foot"><span className="foot-icon"><Check size={14}/></span><div><strong>Made for your preferences</strong><p>Your dietary needs are considered with every order.</p></div></div>
       </aside></div>}
       {screen === "profile" && <div className="inner-page"><div className="page-heading"><div className="eyebrow"><span className="dot"/> MAKE IT YOURS</div><h1>Your preferences</h1><p>Help Genie choose food that works for you.</p></div>
