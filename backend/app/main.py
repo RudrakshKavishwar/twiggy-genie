@@ -20,7 +20,7 @@ from backend.app.db import engine, initialize
 from backend.app.errors import fail
 from backend.app.models import Profile
 from backend.app.schemas import (CartChange, CartView, Credentials, EvalProfile, MenuResponse, OrderView,
-                                 OTPRequest, OTPResponse, OTPVerified, OTPVerify, PhoneLogin, PhoneOnly, PhoneSignup,
+                                 OTPRequest, OTPResponse, OTPVerified, OTPVerify, PhoneLogin, PhoneOnly, PhoneOTPLogin, PhoneSignup,
                                  PlaceInput, PreviewInput, PreviewResponse, ProfileInput, SearchFilters,
                                  SearchResponse, Signup, TokenResponse)
 from backend.mcp.server import MCPHttpEndpoint
@@ -110,6 +110,12 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None) -> 
             token = auth.phone_login(db, body.phone, body.pin, body.challenge_id)
         else:
             token = auth.login(db, body.email, body.password)
+        db.commit()
+        return {"token": token}
+
+    @app.post("/api/auth/login/otp", response_model=TokenResponse)
+    def login_with_otp(body: PhoneOTPLogin, db: Session = Depends(session)):
+        token = auth.phone_otp_login(db, body.phone, body.challenge_id)
         db.commit()
         return {"token": token}
 

@@ -142,6 +142,16 @@ class PhoneLogin(Input):
         return normalize_phone(value)
 
 
+class PhoneOTPLogin(Input):
+    phone: str
+    challenge_id: str = Field(min_length=1, max_length=64)
+
+    @field_validator("phone")
+    @classmethod
+    def phone_number(cls, value: str) -> str:
+        return normalize_phone(value)
+
+
 class TokenResponse(BaseModel):
     token: str
 

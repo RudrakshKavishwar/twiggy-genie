@@ -45,6 +45,22 @@ def test_phone_signup_otp_pin_and_login(database, monkeypatch):
     assert client.get("/api/profile", headers={"Authorization": "Bearer " + logged.json()["token"]}).status_code == 200
 
 
+def test_web_login_can_use_verified_otp_without_pin(database, monkeypatch):
+    _, client = database
+    monkeypatch.setenv("OTP_RESEND_COOLDOWN_SECONDS", "0")
+    challenge = request(client, "9012345678", "signup")
+    assert client.post("/api/auth/otp/verify", json={"challenge_id": challenge["challenge_id"],
+                                                     "otp": challenge["demo_otp"]}).status_code == 200
+    assert client.post("/api/auth/signup", json={"phone": "9012345678", "challenge_id": challenge["challenge_id"],
+        "pin": "123456", "name": "OTP Login", "profile": PROFILE}).status_code == 201
+    login_challenge = request(client, "9012345678", "login")
+    assert client.post("/api/auth/otp/verify", json={"challenge_id": login_challenge["challenge_id"],
+                                                     "otp": login_challenge["demo_otp"]}).status_code == 200
+    logged = client.post("/api/auth/login/otp", json={"phone": "9012345678",
+        "challenge_id": login_challenge["challenge_id"]})
+    assert logged.status_code == 200, logged.text
+
+
 def test_otp_attempt_limit_and_resend_cooldown(database, monkeypatch):
     _, client = database
     monkeypatch.setenv("OTP_RESEND_COOLDOWN_SECONDS", "60")

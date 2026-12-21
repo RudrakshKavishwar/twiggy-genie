@@ -160,6 +160,16 @@ def phone_login(db: Session, phone: str, pin: str, challenge_id: str) -> str:
     return issue_token(db, user.id)
 
 
+def phone_otp_login(db: Session, phone: str, challenge_id: str) -> str:
+    phone = normalize_phone(phone)
+    challenge = _verified_challenge(db, challenge_id, phone, "login")
+    user = db.scalar(select(User).where(User.phone == phone))
+    if user is None:
+        fail("INVALID_CREDENTIALS", "Phone number is not registered.", "Sign up first.", 401)
+    challenge.consumed_at = time.time()
+    return issue_token(db, user.id)
+
+
 def eval_user(db: Session, profile: EvalProfile) -> str:
     lat, lng = db.execute(select(func.avg(Restaurant.lat), func.avg(Restaurant.lng))
                           .where(Restaurant.city == profile.city)).one()
