@@ -197,6 +197,12 @@ def run_intent(client, engine, intent, default_budget):
 
 def report(records, provider, model):
     turns = [turn for record in records for turn in record.get("turns", [])]
+    error_types = {}
+    for turn in turns:
+        for event in turn.get("trace", []):
+            if event.get("type") == "error":
+                kind = event.get("error_kind", "unclassified")
+                error_types[kind] = error_types.get(kind, 0) + 1
     latencies = [turn["latency_seconds"] for turn in turns]
     usage = [turn["usage"] for turn in turns if turn.get("usage")]
     totals = {key: sum(entry.get(key, 0) for entry in usage)
@@ -212,6 +218,7 @@ def report(records, provider, model):
             "average_tool_calls_per_turn": round(mean(turn.get("tool_calls", 0) or 0 for turn in turns), 2) if turns else None,
             "latency_p50_seconds": percentile(latencies, 0.5), "latency_p95_seconds": percentile(latencies, 0.95),
             "token_usage": totals if usage else None, "turns_with_usage": len(usage), "turn_count": len(turns),
+            "model_error_types": error_types,
             "estimated_developer_price_usd": round(cost, 6) if cost is not None else None,
             "price_per_million_usd": pricing, "price_source": PRICE_SOURCE if pricing else None}
 
@@ -220,6 +227,7 @@ def markdown(summary):
     rows = [
         ("Intents", summary["intents"]), ("Task success", f'{summary["successful"]}/{summary["intents"]}'),
         ("Constraint violations", summary["constraint_violations"]),
+        ("Model errors by type", json.dumps(summary["model_error_types"])),
         ("Average tool calls per turn", summary["average_tool_calls_per_turn"]),
         ("Latency p50 / p95 (seconds)", f'{summary["latency_p50_seconds"]} / {summary["latency_p95_seconds"]}'),
         ("Token usage", json.dumps(summary["token_usage"])),
@@ -237,7 +245,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, help="Run the first N selected intents")
     parser.add_argument("--ids", help="Comma-separated dataset intent IDs")
-    parser.add_argument("--delay", type=float, default=0, help="Seconds between intents")
+    parser.add_argument("--delay", type=float, default=float(os.getenv("EVAL_DELAY_SECONDS", "10")),
+                        help="Seconds between intents (default EVAL_DELAY_SECONDS or 10)")
     parser.add_argument("--base-url", default=os.getenv("EVAL_BASE_URL", "http://127.0.0.1:8000"))
     parser.add_argument("--output-dir", default="evals/results")
     parser.add_argument("--default-budget", type=int, default=500, help="Profile budget when omitted in dataset")

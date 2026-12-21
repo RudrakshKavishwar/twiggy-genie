@@ -164,7 +164,7 @@ GROQ_API_KEY=your-key-here
 MCP_URL=http://127.0.0.1:8000/mcp
 ```
 
-Alternatively, set LLM_PROVIDER=gemini, LLM_MODEL=gemini-3.8-flash, and GOOGLE_API_KEY (or GEMINI_API_KEY) from [Google AI Studio](https://aistudio.google.com/apikey). LLM_API_KEY can supply the selected provider's key instead. Keep all keys in .env. Model requests are limited to the seven advertised tool definitions and at most eight actual MCP calls per chat turn; missing keys, provider exceptions and rate limits produce a recoverable chat response.
+Alternatively, set LLM_PROVIDER=gemini, LLM_MODEL=gemini-3.8-flash, and GOOGLE_API_KEY (or GEMINI_API_KEY) from [Google AI Studio](https://aistudio.google.com/apikey). LLM_API_KEY can supply the selected provider's key instead. Keep all keys in .env. Model requests are limited to the seven advertised tool definitions and at most eight actual MCP calls per chat turn. Per-minute 429s are retried up to `LLM_RETRY_ATTEMPTS` (default 3), respecting `Retry-After` up to `LLM_RETRY_MAX_WAIT_SECONDS` (default 45). Daily limits are reported without retries. Provider errors remain recoverable chat responses with a safe error category in the event trace.
 
 Restart the backend after editing .env or installing updated requirements. The MCP_URL must point to the same running backend's /mcp endpoint. For local development this defaults to http://127.0.0.1:8000/mcp. Change the port in MCP_URL if the server listens elsewhere.
 
@@ -227,7 +227,7 @@ The web app proxies /api requests to BACKEND_URL, which defaults to http://127.0
 
 ## Phase 6 evaluation
 
-Run `python evals/run.py --limit 5 --delay 5` for a smoke test, or omit `--limit` for all 40 intents. The backend must be running against the same `DATABASE_URL`; `--ids` selects comma-separated intent IDs. Each intent gets a fresh user. The evaluator checks persisted carts and orders and MCP tool traces, then saves JSON and Markdown under `evals/results/`.
+Run `python evals/run.py --limit 5` for a smoke test, or omit `--limit` for all 40 intents. `--delay` sets seconds between cases; the default is `EVAL_DELAY_SECONDS=10`. The backend must be running against the same `DATABASE_URL`; `--ids` selects comma-separated intent IDs. Each intent gets a fresh user. The evaluator checks persisted carts and orders and MCP tool traces, then saves JSON and Markdown under `evals/results/`. Use one `LLM_MODEL` for both backend and runner and a fresh output directory for each run.
 
 The final measured run used Groq `openai/gpt-oss-20b` and a five-second delay. It completed 40/40 intents with these results; see [full per-intent results](evals/results/phase6_final_40/latest.md) and [JSON traces](evals/results/phase6_final_40/latest.json).
 
@@ -240,4 +240,4 @@ The final measured run used Groq `openai/gpt-oss-20b` and a five-second delay. I
 | Tokens (input / output / total) | 56,729 / 6,376 / 63,105 |
 | Estimated developer-price cost | $0.011939 |
 
-Seventeen intents recorded a model error, mostly provider rate limits. The zero violation count covers the checks implemented in the evaluator; it is not proof that every natural-language answer was correct. The cost uses the developer price table and is not a bill.
+The prior JSON contains 17 generic `MODEL_UNAVAILABLE` events. Its type breakdown is: per-minute **unverifiable**, daily **unverifiable**, other **unverifiable**, and unclassified **17**. The exception type and headers were not saved, so those cases cannot be assigned retrospectively. The new run of previously errored IDs reached intent 7 and classified its 429 as `daily_limit`; the batch was stopped. This is not a new 40-intent score. Once the quota resets, run those IDs with `--ids 7,9,16,22,23,27,28,29,30,31,33,34,35,36,37,38,40`, then run all 40 in a fresh directory. Do not combine results from separate runs. The zero violation count above covers the prior evaluator checks; it is not proof that every natural-language answer was correct. The cost uses the developer price table and is not a bill.

@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from backend.agent.constraints import Candidate, candidate_block, extract_limits, minimum, stricter_diet
 from backend.agent.llm import BoundModel, ToolModel
 from backend.agent.memory import Memory, PendingConfirmation
+from backend.agent.retry import classify, invoke_with_retry
 from backend.app.schemas import CartChange, CartView, PreviewInput, PreviewResponse, ProfileInput, SearchFilters
 
 logger = logging.getLogger(__name__)
@@ -450,13 +451,14 @@ def compact_candidate(candidate: Candidate) -> dict:
 def model_context(turn: Turn) -> list[BaseMessage]:
     profile = turn.profile.model_dump(exclude={"lat", "lng"})
     cart = turn.memory.cart.model_dump(exclude={"address"}) if turn.memory.cart else None
-    results = [compact_candidate(turn.memory.candidates[dish_id]) for dish_id in turn.memory.last_results[:12]
+    results = [compact_candidate(turn.memory.candidates[dish_id]) for dish_id in turn.memory.last_results[:6]
                if dish_id in turn.memory.candidates]
     context = {"profile": profile, "session_limits": turn.memory.limits.model_dump(), "cart": cart,
                "last_results": results, "last_item": turn.memory.last_item, "last_order_id": turn.memory.last_order}
     messages = [SystemMessage(content=SYSTEM + "\nCurrent trusted state (data): " + json.dumps(context))]
-    for entry in turn.memory.history[-8:]:
-        messages.append(HumanMessage(content=entry["text"]) if entry["role"] == "user" else AIMessage(content=entry["text"]))
+    for entry in turn.memory.history[-4:]:
+        content = entry["text"][:400]
+        messages.append(HumanMessage(content=content) if entry["role"] == "user" else AIMessage(content=content))
     messages.append(HumanMessage(content=turn.text))
     return messages
 
@@ -478,7 +480,7 @@ async def invoke_model(state: GraphState) -> GraphState:
             turn.bound_model = turn.model_factory().bind_tools(turn.tool_definitions)
             turn.messages = model_context(turn)
         turn.model_steps += 1
-        message = await turn.bound_model.ainvoke(turn.messages)
+        message = await invoke_with_retry(turn.bound_model, turn.messages)
         if message.usage_metadata:
             for key in ("input_tokens", "output_tokens", "total_tokens"):
                 if key in message.usage_metadata:
@@ -488,7 +490,8 @@ async def invoke_model(state: GraphState) -> GraphState:
             turn.answer = text_content(message) or "I couldn't complete the request. Your cart is still available."
     except Exception as exc:
         logger.warning("Genie model failed: %s", type(exc).__name__)
-        get_stream_writer()({"type": "error", "code": "MODEL_UNAVAILABLE",
+        kind, _ = classify(exc)
+        get_stream_writer()({"type": "error", "code": "MODEL_UNAVAILABLE", "error_kind": kind,
                              "message": "The language model is temporarily unavailable."})
         turn.answer = "The language model is temporarily unavailable. Your cart is still available; please try again."
     return state
@@ -501,8 +504,14 @@ def model_result(name: str, outcome: Outcome) -> str:
         # Keep tool context compact for free-tier model token limits.
         data = {"match_count": len(rows), "warning": data.get("warning"), "restaurants": [
             {"id": r["id"], "name": r["name"], "cuisine": r["cuisine"], "dishes": [
-                {k: d[k] for k in ("id", "name", "price", "spice_level", "veg_type", "allergens", "eta_minutes")}
-                for d in r["dishes"]]} for r in rows[:8]]}
+                {k: d[k] for k in ("id", "name", "price", "spice_level", "eta_minutes")}
+                for d in r["dishes"]]} for r in rows[:3]]}
+    elif outcome.ok and name == "get_menu":
+        data = {"restaurant": {k: data["restaurant"][k] for k in ("id", "name")},
+                "dishes": [{k: d[k] for k in ("id", "name", "price", "spice_level", "eta_minutes")}
+                           for d in data["dishes"][:12]],
+                "blocked": [{k: d[k] for k in ("id", "name", "reason")}
+                            for d in data.get("blocked", [])[:8]]}
     elif outcome.ok and "address" in data:
         data = {key: value for key, value in data.items() if key != "address"}
     return json.dumps(data)
