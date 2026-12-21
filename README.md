@@ -227,6 +227,10 @@ The web app proxies /api requests to BACKEND_URL, which defaults to http://127.0
 
 ## Phase 6 evaluation
 
+### Gemini availability check
+
+With the configured `gemini-3.8-flash` key, Google's `models.list` returned HTTP 200 and listed `generateContent` support. A separate minimal generation request returned HTTP 503 `UNAVAILABLE`. The three-intent end-to-end smoke run (IDs 1, 2, 7; 30 seconds between cases) completed **0/3**: each called `view_cart`, then hit a model error before a model-selected tool call. It recorded **zero constraint violations**, p50/p95 latency **37.847/40.472 seconds**, no token usage metadata, and therefore no cost estimate. See [Gemini smoke report](evals/results/gemini_smoke_3/latest.md) and [trace JSON](evals/results/gemini_smoke_3/latest.json). A fresh Gemini 40-intent run was **not started**, since the three-case gate did not work. The Groq results below are a separate, earlier run and must not be combined with Gemini results.
+
 Run `python evals/run.py --limit 5` for a smoke test, or omit `--limit` for all 40 intents. `--delay` sets seconds between cases; the default is `EVAL_DELAY_SECONDS=10`. The backend must be running against the same `DATABASE_URL`; `--ids` selects comma-separated intent IDs. Each intent gets a fresh user. The evaluator checks persisted carts and orders and MCP tool traces, then saves JSON and Markdown under `evals/results/`. Use one `LLM_MODEL` for both backend and runner and a fresh output directory for each run.
 
 The final measured run used Groq `openai/gpt-oss-20b` and a five-second delay. It completed 40/40 intents with these results; see [full per-intent results](evals/results/phase6_final_40/latest.md) and [JSON traces](evals/results/phase6_final_40/latest.json).

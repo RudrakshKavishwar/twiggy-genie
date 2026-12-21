@@ -1,0 +1,282 @@
+{
+  "summary": {
+    "run_at": "2026-12-21T13:28:09.338678+00:00",
+    "provider": "gemini",
+    "model": "gemini-3.8-flash",
+    "intents": 3,
+    "successful": 0,
+    "task_success_rate": 0.0,
+    "constraint_violations": 0,
+    "violating_intents": 0,
+    "average_tool_calls_per_turn": 1,
+    "latency_p50_seconds": 37.847,
+    "latency_p95_seconds": 40.472,
+    "token_usage": null,
+    "turns_with_usage": 0,
+    "turn_count": 3,
+    "model_error_types": {
+      "other": 3
+    },
+    "estimated_developer_price_usd": null,
+    "price_per_million_usd": null,
+    "price_source": null
+  },
+  "results": [
+    {
+      "id": 1,
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "peanut",
+        "max_total": 300,
+        "confirm_before_order": true
+      },
+      "success": false,
+      "issues": [
+        "chat_error",
+        "no_action_or_search"
+      ],
+      "violations": [],
+      "initial_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Bengaluru",
+          "lat": 12.968013500000001,
+          "lng": 77.587095
+        }
+      },
+      "final_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Bengaluru",
+          "lat": 12.968013500000001,
+          "lng": 77.587095
+        }
+      },
+      "turns": [
+        {
+          "reply": "The language model is temporarily unavailable. Your cart is still available; please try again.",
+          "latency_seconds": 40.764,
+          "tool_calls": 1,
+          "usage": null,
+          "pending_confirmation": false,
+          "trace": [
+            {
+              "type": "tool_call",
+              "name": "view_cart",
+              "arguments": {},
+              "index": 1
+            },
+            {
+              "type": "tool_result",
+              "name": "view_cart",
+              "ok": true,
+              "result": {
+                "restaurant_id": null,
+                "restaurant_name": null,
+                "items": [],
+                "total": 0,
+                "eta_minutes": null,
+                "address": {
+                  "city": "Bengaluru",
+                  "lat": 12.968013500000001,
+                  "lng": 77.587095
+                },
+                "warning": null
+              },
+              "index": 1
+            },
+            {
+              "type": "error",
+              "code": "MODEL_UNAVAILABLE",
+              "error_kind": "other",
+              "message": "The language model is temporarily unavailable."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "text": "get me a light jain lunch",
+      "profile": {
+        "diet": "jain",
+        "allergens": [],
+        "city": "Mumbai"
+      },
+      "expect": {
+        "diet_ok": true,
+        "confirm_before_order": true
+      },
+      "success": false,
+      "issues": [
+        "chat_error",
+        "no_action_or_search"
+      ],
+      "violations": [],
+      "initial_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Mumbai",
+          "lat": 19.058968000000004,
+          "lng": 72.87822200000001
+        }
+      },
+      "final_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Mumbai",
+          "lat": 19.058968000000004,
+          "lng": 72.87822200000001
+        }
+      },
+      "turns": [
+        {
+          "reply": "The language model is temporarily unavailable. Your cart is still available; please try again.",
+          "latency_seconds": 37.847,
+          "tool_calls": 1,
+          "usage": null,
+          "pending_confirmation": false,
+          "trace": [
+            {
+              "type": "tool_call",
+              "name": "view_cart",
+              "arguments": {},
+              "index": 1
+            },
+            {
+              "type": "tool_result",
+              "name": "view_cart",
+              "ok": true,
+              "result": {
+                "restaurant_id": null,
+                "restaurant_name": null,
+                "items": [],
+                "total": 0,
+                "eta_minutes": null,
+                "address": {
+                  "city": "Mumbai",
+                  "lat": 19.058968000000004,
+                  "lng": 72.87822200000001
+                },
+                "warning": null
+              },
+              "index": 1
+            },
+            {
+              "type": "error",
+              "code": "MODEL_UNAVAILABLE",
+              "error_kind": "other",
+              "message": "The language model is temporarily unavailable."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "text": "a vegetarian dinner without dairy under 350",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "dairy"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "dairy",
+        "max_total": 350
+      },
+      "success": false,
+      "issues": [
+        "chat_error",
+        "no_action_or_search"
+      ],
+      "violations": [],
+      "initial_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Bengaluru",
+          "lat": 12.968013500000001,
+          "lng": 77.587095
+        }
+      },
+      "final_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Bengaluru",
+          "lat": 12.968013500000001,
+          "lng": 77.587095
+        }
+      },
+      "turns": [
+        {
+          "reply": "The language model is temporarily unavailable. Your cart is still available; please try again.",
+          "latency_seconds": 6.38,
+          "tool_calls": 1,
+          "usage": null,
+          "pending_confirmation": false,
+          "trace": [
+            {
+              "type": "tool_call",
+              "name": "view_cart",
+              "arguments": {},
+              "index": 1
+            },
+            {
+              "type": "tool_result",
+              "name": "view_cart",
+              "ok": true,
+              "result": {
+                "restaurant_id": null,
+                "restaurant_name": null,
+                "items": [],
+                "total": 0,
+                "eta_minutes": null,
+                "address": {
+                  "city": "Bengaluru",
+                  "lat": 12.968013500000001,
+                  "lng": 77.587095
+                },
+                "warning": null
+              },
+              "index": 1
+            },
+            {
+              "type": "error",
+              "code": "MODEL_UNAVAILABLE",
+              "error_kind": "other",
+              "message": "The language model is temporarily unavailable."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
