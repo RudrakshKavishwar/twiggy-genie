@@ -14,6 +14,8 @@ from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException
 from starlette.routing import Route
 
+from backend.agent.api import chat_router
+from backend.agent.llm import create_model
 from backend.app.db import engine, initialize
 from backend.app.errors import fail
 from backend.app.models import Profile
@@ -25,7 +27,7 @@ from backend.services import auth, catalog, commerce
 from backend.services.transactions import invalidate_confirmations, lock_profile
 
 
-def create_app(database=engine) -> FastAPI:
+def create_app(database=engine, *, model_factory=create_model, mcp_url=None) -> FastAPI:
     mcp = MCPHttpEndpoint(database)
 
     @asynccontextmanager
@@ -148,6 +150,7 @@ def create_app(database=engine) -> FastAPI:
         db.commit()
         return result
 
+    app.include_router(chat_router(database, model_factory, mcp_url))
     app.router.routes.append(Route("/mcp", endpoint=mcp, include_in_schema=False))
     return app
 

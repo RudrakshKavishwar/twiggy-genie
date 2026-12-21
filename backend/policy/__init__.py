@@ -2,6 +2,7 @@ import os
 from datetime import datetime, time
 from math import asin, cos, radians, sin, sqrt
 from zoneinfo import ZoneInfo
+from typing import Protocol
 
 from backend.app.errors import fail
 from backend.app.models import Dish, Profile, Restaurant
@@ -22,7 +23,12 @@ def restaurant_block(profile: Profile, restaurant: Restaurant) -> str | None:
     return None
 
 
-def diet_allows(diet: str, dish: Dish) -> bool:
+class DietFacts(Protocol):
+    veg_type: str
+    jain_friendly: bool
+
+
+def diet_allows(diet: str, dish: DietFacts) -> bool:
     if diet == "jain":
         return dish.veg_type == "veg" and dish.jain_friendly
     allowed = {"veg": {"veg"}, "eggetarian": {"veg", "egg"}, "nonveg": {"veg", "egg", "nonveg"}}

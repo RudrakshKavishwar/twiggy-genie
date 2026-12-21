@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Phases 1 to 3 provide an authenticated restaurant catalog, profile, cart and order API and an MCP endpoint at /mcp. The database is seeded from the supplied JSON files at startup. The Genie agent and evaluation functionality are scheduled for later phases.
+Phases 1 to 4 provide an authenticated restaurant catalog, profile, cart and order API, an MCP endpoint at /mcp, and the LangGraph Genie streaming chat API. The database is seeded from the supplied JSON files at startup. The web UI and evaluation runner are scheduled for later phases.
 
 ## Local setup (Windows PowerShell)
 
@@ -40,6 +40,7 @@ Open http://127.0.0.1:8000/docs in your browser. Ctrl+C stops the server. If pyt
 | POST | /api/orders/place | Place the previewed order with confirmation |
 | GET | /api/orders/{order_id} | Track an order and its status timeline |
 | POST | /api/orders/{order_id}/cancel | Cancel a placed or accepted order |
+| POST | /api/chat | Stream a Genie conversation turn |
 
 A signup profile contains city, lat, lng, diet, allergens and budget. To test without signup, run the following in a second PowerShell window:
 
@@ -142,3 +143,66 @@ npx --yes @modelcontextprotocol/inspector@0.18.0 --cli http://127.0.0.1:8000/mcp
 ```
 
 Phase 3 verification passed all 36 tests, including the PostgreSQL race test, and the Inspector CLI listed all eight tools successfully.
+
+
+## Genie agent (Phase 4)
+
+Genie calls the seven model-visible MCP commerce tools through Streamable HTTP using the authenticated user's bearer token. The eighth tool, place_order, is available only to the deterministic confirmation gate in the graph. A successful preview ends the turn and displays the exact cart, total and ETA before asking the user to confirm. Only a clear yes in the next message can place the order. Orders above Rs. 2000 require two separate yes messages. Other replies clear the pending confirmation. Cart changes, profile changes and expiry also invalidate the server-side confirmation.
+
+### Configure the language model
+
+Edit the existing private .env file. The default provider is Groq with openai/gpt-oss-20b, which is listed in Groq's [free-plan rate limits](https://console.groq.com/docs/rate-limits). Obtain a key from the [Groq console](https://console.groq.com/keys) and set:
+
+```dotenv
+LLM_PROVIDER=groq
+LLM_MODEL=openai/gpt-oss-20b
+GROQ_API_KEY=your-key-here
+MCP_URL=http://127.0.0.1:8000/mcp
+```
+
+Alternatively, set LLM_PROVIDER=gemini, LLM_MODEL=gemini-3.8-flash, and GOOGLE_API_KEY (or GEMINI_API_KEY) from [Google AI Studio](https://aistudio.google.com/apikey). LLM_API_KEY can supply the selected provider's key instead. Keep all keys in .env. Model requests are limited to the seven advertised tool definitions and at most eight actual MCP calls per chat turn; missing keys, provider exceptions and rate limits produce a recoverable chat response.
+
+Restart the backend after editing .env or installing updated requirements. The MCP_URL must point to the same running backend's /mcp endpoint. For local development this defaults to http://127.0.0.1:8000/mcp. Change the port in MCP_URL if the server listens elsewhere.
+
+### Streaming chat endpoint
+
+POST /api/chat accepts the same Bearer authorization header as REST/MCP and JSON with message and optional session_id. Omit session_id to start a session; reuse the returned session_id for follow-up messages. Session IDs are private to the authenticated user.
+
+In PowerShell, start the backend as described above, generate an eval token, and run:
+
+```powershell
+$body = @{diet="veg"; allergens=@("peanuts"); city="Bengaluru"; budget=500} | ConvertTo-Json
+$token = (Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/eval/token -ContentType application/json -Body $body).token
+@{message="Order dosa under 300"} | ConvertTo-Json -Compress | curl.exe -N -X POST http://127.0.0.1:8000/api/chat -H "Authorization: Bearer $token" -H "Content-Type: application/json" --data-binary '@-'
+```
+
+The response uses server-sent events (SSE). Each event contains a JSON object with its type. Tool calls, results and cart updates arrive as the graph runs. The assistant's final text is buffered until the tool decision is complete so a draft cannot ask for confirmation before the actual preview. An example follow-up uses the session_id returned by the first event:
+
+```powershell
+@{session_id="paste-session-id-here"; message="make it two"} | ConvertTo-Json -Compress | curl.exe -N -X POST http://127.0.0.1:8000/api/chat -H "Authorization: Bearer $token" -H "Content-Type: application/json" --data-binary '@-'
+```
+
+| Event | Data |
+| --- | --- |
+| session | session_id |
+| tool_call | name, arguments, index |
+| tool_result | name, ok, result, index |
+| tool_rejected | name, result (local guard rejected the request before MCP) |
+| cart | Current cart snapshot |
+| delta | Final assistant text |
+| error | Recoverable error code and message |
+| done | session_id, actual tool_calls count, usage when supplied by the model, pending_confirmation flag and cart |
+
+### Conversation safety and tests
+
+Session restrictions include explicit total budget, ETA, additional allergens, dietary preference and spice limits. Additional allergy and diet restrictions can tighten the authenticated profile. Genie uses the same MCP catalog and cart services, filters menu choices against session limits, and verifies the prospective cart total before adding. A zero-match search prevents automatic substitution in the same turn. References such as "make it two" and "remove that" use the current cart; a milder swap checks the existing restaurant's menu for a lower spice level. If there is no resolvable food request, Genie asks one clarifying question.
+
+Run the fake-LLM tests without any provider key:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest backend/tests/test_agent.py -q
+```
+
+These tests use a real local Uvicorn MCP server and SQLite, with a scripted model in place of the external LLM. Provider adapters are constructed and tool-bound locally; live provider output and free-tier quota are not verified by these tests.
+
+Phase 4 verification passed all 53 tests with the PostgreSQL concurrency test enabled, including 17 fake-LLM agent cases.

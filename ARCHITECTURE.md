@@ -1,9 +1,14 @@
-# Phases 1 to 3 architecture
+# Phases 1 to 4 architecture
 
 ```mermaid
 flowchart LR
     RESTClient[REST client] --> API[FastAPI REST API]
     MCPClient[MCP client] --> MCP[Streamable HTTP /mcp]
+    ChatClient[Chat client] --> Chat[Streaming /api/chat]
+    Chat --> Graph[LangGraph Genie]
+    Graph --> LLM[Tool-calling LLM]
+    Graph --> MCP
+    Graph --> Sessions[(Chat sessions)]
     MCP --> Auth
     MCP --> Catalog
     MCP --> Commerce
@@ -26,7 +31,7 @@ The server creates a random confirmation ID after a successful policy-checked pr
 
 All commerce mutations and profile changes acquire a per-user database write lock before reading mutable state. The lock is a no-op update of the profile row, which serializes transactions for that user on PostgreSQL and acquires the SQLite writer lock. Catalog rows are read with shared locks on PostgreSQL for placement validation. The placement transaction consumes the confirmation, persists the order and items, clears the cart, and invalidates other pending confirmations. A unique order confirmation foreign key provides a second database-level defense against duplicate placement. A failed transaction rolls back the entire change.
 
-Agent ask-versus-act behavior and evaluation walkthrough follow in later phases.
+The evaluation walkthrough follows in a later phase.
 
 
 ## MCP trust boundary
@@ -34,3 +39,33 @@ Agent ask-versus-act behavior and evaluation walkthrough follow in later phases.
 The official MCP SDK runs a stateless Streamable HTTP session manager on the same FastAPI application as REST. The HTTP endpoint validates the bearer token using the existing hashed-token and expiry checks before any protocol request is processed. The server attaches the authenticated user ID to the HTTP request context; no input schema accepts a user ID or token. Every tool gets a fresh database session and uses the same catalog or commerce function as its REST counterpart. The database transaction commits only when the tool completes successfully. MCP errors contain the structured policy code, message and suggestion and are marked as tool errors.
 
 Pydantic models define the flat tool inputs, structured outputs and runtime validation. The SDK returns successful structured JSON plus an equivalent text representation for clients without structured-output support. Host and origin allowlists limit DNS rebinding, and the stateless transport prevents reuse of a transport session to cross user identities. Dataset descriptions are omitted at seed time and are unavailable to every tool.
+
+
+## Genie graph and confirmation gate
+
+```mermaid
+flowchart TD
+    Start[New user message] --> Prepare[Load cart through MCP and clear prior pending state]
+    Prepare --> HasYes{Clear yes and valid preview?}
+    HasYes -->|Yes| Confirm[Check expiry, cart snapshot and session restrictions]
+    Confirm --> High{High value first yes?}
+    High -->|Yes| Second[Save first yes and ask again]
+    High -->|No| Place[Deterministic MCP place_order]
+    HasYes -->|No| Reference{Resolvable cart edit or clarification?}
+    Reference -->|Yes| Respond[Handle safely or ask one question]
+    Reference -->|No| Model[LLM with seven MCP tools]
+    Model -->|Tool calls| Tools[Validate arguments and enforce session limits]
+    Tools -->|Successful preview| Preview[Save pending ID and display summary]
+    Tools -->|Other result| Model
+    Model -->|Final reply or limit| End[Persist turn and stream completion]
+    Preview --> End
+    Second --> End
+    Place --> End
+    Respond --> End
+```
+
+The LangGraph agent obtains an MCP client per chat turn and initializes it with the same user's bearer token. It discovers tool schemas from the remote server and excludes place_order before binding tools to the LLM. The graph's deterministic confirmation path alone can request placement. Its preview snapshot and explicit yes stage are saved in the user's chat session. Taking a new turn clears the persisted previous confirmation before work starts. A short per-session database claim prevents concurrent turns from consuming the same pending state. The commerce transaction still independently prevents duplicate orders and validates its confirmation ID.
+
+The agent reads the live cart via MCP on each turn and keeps recent tool results, cart information, conversation messages and session restrictions in chat_sessions. No direct database catalog, cart or order queries are used by the graph. The session checks prevent choosing unseen dishes, adding an unapproved substitute after a zero-match search, exceeding a hard cart total, or loosening profile diet/allergen restrictions. Preview and placement recheck the backend policy. A missing food signal or unresolved reference gets one question; a resolvable quantity or removal edit acts immediately, while a milder swap looks at safe choices in the same menu and retains the requested quantity.
+
+SSE events stream tool calls, results and live cart changes. The final reply is buffered until the graph determines whether a tool or confirmation is needed. Language model and tool failures leave the authoritative MCP cart available for the next turn. The database stores conversation state and a bounded history, without bearer tokens or provider keys.
