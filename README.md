@@ -206,3 +206,17 @@ Run the fake-LLM tests without any provider key:
 These tests use a real local Uvicorn MCP server and SQLite, with a scripted model in place of the external LLM. Provider adapters are constructed and tool-bound locally; live provider output and free-tier quota are not verified by these tests.
 
 Phase 4 verification passed all 53 tests with the PostgreSQL concurrency test enabled, including 17 fake-LLM agent cases.
+
+## Web app
+
+Start the Python backend first, including the Groq or Gemini key configured above. Open a second PowerShell terminal in the project folder:
+
+```powershell
+cd web
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. Create an account with your city, coordinates, dietary preferences and allergens, or sign in to an existing account. The app shows chat activity and live cart updates, and tracks an order using its order ID. Profile coordinates initially use the city centre and can be edited for the delivery location.
+
+The web app proxies /api requests to BACKEND_URL, which defaults to http://127.0.0.1:8000. To point the web server at another backend, copy web/.env.example to web/.env.local and edit BACKEND_URL. Restart Next.js after changing it. Keep the backend private .env and API keys out of the frontend configuration.

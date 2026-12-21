@@ -1,0 +1,207 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowRight, ArrowUpRight, Check, ChevronDown, CircleHelp, Clock3, LogOut, MapPin,
+  MessageCircle, Send, Settings2, ShoppingBag, Sparkles, UtensilsCrossed, X } from "lucide-react";
+import { Cart, Order, Profile, request, streamChat, StreamEvent } from "../components/api";
+
+const cities = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
+const cityCenters: Record<string, [number, number]> = { Bengaluru: [12.9716, 77.5946], Mumbai: [19.076, 72.8777], Delhi: [28.6139, 77.209], Hyderabad: [17.385, 78.4867], Chennai: [13.0827, 80.2707], Pune: [18.5204, 73.8567] };
+const allergens = ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish"];
+const blank: Profile = { city: "Bengaluru", lat: 12.9716, lng: 77.5946, diet: "veg", allergens: [], budget: 500 };
+
+type Message = { role: "user" | "assistant"; text: string; trace?: StreamEvent[] };
+type Screen = "chat" | "profile" | "orders";
+const money = (value: number) => `₹${value.toLocaleString("en-IN")}`;
+const label = (value: string) => value.replaceAll("_", " ");
+
+function ProfileFields({ value, onChange }: { value: Profile; onChange: (p: Profile) => void }) {
+  const update = (field: keyof Profile, next: string | number | string[]) => onChange({ ...value, [field]: next });
+  return <div className="profile-fields">
+    <div className="form-grid">
+      <label>City<select value={value.city} onChange={e => { const city = e.target.value; onChange({ ...value, city, lat: cityCenters[city][0], lng: cityCenters[city][1] }); }}>{cities.map(city => <option key={city}>{city}</option>)}</select></label>
+      <label>Diet<select value={value.diet} onChange={e => update("diet", e.target.value)}><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option><option value="nonveg">Non-vegetarian</option></select></label>
+      <label>Latitude<input type="number" step="any" min="-90" max="90" required value={value.lat} onChange={e => update("lat", Number(e.target.value))}/></label>
+      <label>Longitude<input type="number" step="any" min="-180" max="180" required value={value.lng} onChange={e => update("lng", Number(e.target.value))}/></label>
+      <label>Default budget (₹)<input type="number" min="1" required value={value.budget} onChange={e => update("budget", Number(e.target.value))}/></label>
+    </div>
+    <fieldset><legend>Allergens to avoid</legend><div className="allergen-grid">{allergens.map(a =>
+      <label className="check" key={a}><input type="checkbox" checked={value.allergens.includes(a)}
+        onChange={e => update("allergens", e.target.checked ? [...value.allergens, a] : value.allergens.filter(x => x !== a))}/>{label(a)}</label>)}</div></fieldset>
+    <p className="helper">Coordinates start at the city centre. Update them to your delivery location for an accurate ETA.</p>
+  </div>;
+}
+
+function Auth({ onAuth }: { onAuth: (token: string) => void }) {
+  const [signup, setSignup] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [profile, setProfile] = useState<Profile>(blank);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit(event: React.FormEvent) {
+    event.preventDefault(); setError(""); setBusy(true);
+    try {
+      const data = await request<{ token: string }>(signup ? "/auth/signup" : "/auth/login", undefined, {
+        method: "POST", body: JSON.stringify({ email, password, ...(signup ? { profile } : {}) }),
+      });
+      onAuth(data.token);
+    } catch (e) { setError(e instanceof Error ? e.message : "Unable to sign in."); }
+    finally { setBusy(false); }
+  }
+  return <main className="auth-page"><div className="auth-brand"><span className="brand-icon"><Sparkles size={21}/></span><strong>twiggy<span>genie</span></strong></div>
+    <section className="auth-card"><div className="eyebrow"><span className="dot"/> YOUR TABLE IS READY</div>
+      <h1>{signup ? "Good food starts here." : "Welcome back."}</h1>
+      <p>{signup ? "Set up your preferences and let Genie find your next favourite." : "Sign in to pick up right where you left off."}</p>
+      <form onSubmit={submit} className="auth-form">
+        <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/></label>
+        <label>Password<input type="password" autoComplete={signup ? "new-password" : "current-password"} minLength={8} required value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters"/></label>
+        {signup && <ProfileFields value={profile} onChange={setProfile}/>}
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="button-primary wide" disabled={busy}>{busy ? "One moment..." : signup ? "Create account" : "Sign in"} <ArrowRight size={16}/></button>
+      </form>
+      <div className="auth-switch">{signup ? "Already have an account?" : "New to Twiggy Genie?"} <button onClick={() => { setSignup(!signup); setError(""); }}>{signup ? "Sign in" : "Create an account"}</button></div>
+    </section><p className="auth-footer">A little help for your next great meal.</p>
+  </main>;
+}
+
+export default function Home() {
+  const [token, setToken] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [screen, setScreen] = useState<Screen>("chat");
+  const [cart, setCart] = useState<Cart | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [input, setInput] = useState("");
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [orderId, setOrderId] = useState("");
+  const [order, setOrder] = useState<Order | null>(null);
+  const [pending, setPending] = useState(false);
+  const abort = useRef<AbortController | null>(null);
+  const messageEnd = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { setToken(sessionStorage.getItem("twiggy_token")); setReady(true); }, []);
+  const refreshCart = useCallback(async (auth: string) => {
+    try { setCart(await request<Cart>("/cart", auth)); } catch (e) { setNotice(e instanceof Error ? e.message : "Could not load cart."); }
+  }, []);
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    request<Profile>("/profile", token).then(p => { if (active) setProfile(p); })
+      .catch(() => { if (active) { sessionStorage.removeItem("twiggy_token"); setToken(null); setProfile(null); } });
+    refreshCart(token);
+    return () => { active = false; };
+  }, [token, refreshCart]);
+  useEffect(() => { messageEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages]);
+  useEffect(() => () => { abort.current?.abort(); }, []);
+
+  function login(value: string) { sessionStorage.setItem("twiggy_token", value); setToken(value); setMessages([]); setSessionId(null); setNotice(""); }
+  function logout() { abort.current?.abort(); sessionStorage.removeItem("twiggy_token"); setToken(null); setProfile(null); setMessages([]); setSessionId(null); setCart(null); setOrder(null); setOrderId(""); setPending(false); setBusy(false); }
+  async function send(message: string) {
+    if (!token || !message.trim() || busy) return;
+    setInput(""); setBusy(true); setNotice("");
+    setMessages(prev => [...prev, { role: "user", text: message }, { role: "assistant", text: "", trace: [] }]);
+    const controller = new AbortController(); abort.current = controller;
+    try {
+      await streamChat(token, message, sessionId, event => {
+        if (event.type === "session" && event.session_id) setSessionId(event.session_id);
+        if (event.cart) setCart(event.cart);
+        if (event.type === "done") setPending(Boolean(event.pending_confirmation));
+        if (event.type === "tool_result" && event.name === "place_order" && event.ok && event.result && typeof event.result === "object") {
+          const placed = event.result as Order; setOrder(placed); setOrderId(placed.order_id);
+        }
+        if (event.type === "error") setNotice(event.message || "The chat could not complete.");
+        setMessages(prev => {
+          const copy = [...prev], last = copy[copy.length - 1];
+          if (!last || last.role !== "assistant") return prev;
+          if (event.type === "delta") copy[copy.length - 1] = { ...last, text: last.text + (event.text || "") };
+          if (["tool_call", "tool_result", "tool_rejected"].includes(event.type))
+            copy[copy.length - 1] = { ...last, trace: [...(last.trace || []), event] };
+          return copy;
+        });
+      }, controller.signal);
+    } catch (e) {
+      if (!controller.signal.aborted) { setNotice(e instanceof Error ? e.message : "Chat failed."); await refreshCart(token); setPending(false); }
+    } finally { if (abort.current === controller) { abort.current = null; setBusy(false); } }
+  }
+  async function saveProfile(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (!token || !profile) return; setNotice("");
+    try {
+      const updated = await request<Profile>("/profile", token, { method: "PUT", body: JSON.stringify(profile) });
+      setProfile(updated); setPending(false); await refreshCart(token); setNotice("Preferences saved.");
+    } catch (e) { setNotice(e instanceof Error ? e.message : "Could not save preferences."); }
+  }
+  async function track(id: string, silent = false) {
+    if (!token || !id.trim()) return;
+    try { setOrder(await request<Order>(`/orders/${encodeURIComponent(id.trim())}`, token)); if (!silent) setNotice(""); }
+    catch (e) { if (!silent) { setOrder(null); setNotice(e instanceof Error ? e.message : "Could not find order."); } }
+  }
+  useEffect(() => {
+    if (!order || !token || ["DELIVERED", "CANCELLED"].includes(order.status)) return;
+    const timer = setInterval(() => {
+      request<Order>(`/orders/${encodeURIComponent(order.order_id)}`, token).then(setOrder).catch(() => {});
+    }, 10000);
+    return () => clearInterval(timer);
+  }, [order, token]);
+  async function cancelOrder() {
+    if (!token || !order) return;
+    try { setOrder(await request<Order>(`/orders/${encodeURIComponent(order.order_id)}/cancel`, token, { method: "POST" })); setNotice("Order cancelled."); }
+    catch (e) { setNotice(e instanceof Error ? e.message : "Could not cancel order."); }
+  }
+
+  if (!ready) return <div className="loading">Loading your table...</div>;
+  if (!token) return <Auth onAuth={login}/>;
+  return <div className="app-shell">
+    <aside className="sidebar"><div className="brand"><span className="brand-icon"><Sparkles size={19}/></span><strong>twiggy<span>genie</span></strong></div>
+      <div className="side-section">YOUR SPACE</div><nav>
+        <button className={screen === "chat" ? "nav-item active" : "nav-item"} onClick={() => setScreen("chat")}><MessageCircle size={18}/> Chat with Genie</button>
+        <button className={screen === "orders" ? "nav-item active" : "nav-item"} onClick={() => setScreen("orders")}><ShoppingBag size={18}/> Your orders</button>
+        <button className={screen === "profile" ? "nav-item active" : "nav-item"} onClick={() => setScreen("profile")}><Settings2 size={18}/> Preferences</button>
+      </nav>
+      <div className="side-bottom"><div className="side-callout"><Sparkles size={18}/><p>Good food, made simple.</p><span>Your preferences are always part of the plan.</span></div>
+        <button className="logout" onClick={logout}><LogOut size={17}/> Sign out</button></div>
+    </aside>
+    <main className="main-area">
+      <header className="topbar"><div><span className="page-kicker">YOUR FOOD COMPANION</span><div className="top-title">{screen === "chat" ? "Chat with Genie" : screen === "orders" ? "Your orders" : "Your preferences"}</div></div>
+        <div className="top-actions"><span className="location"><MapPin size={15}/> {profile?.city || "Your city"}</span><button className="avatar" onClick={() => setScreen("profile")} aria-label="Open preferences"><Settings2 size={17}/></button></div>
+      </header>
+      {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><X size={16}/></button></div>}
+      {screen === "chat" && <div className="workspace"><section className="chat-area">
+        {messages.length === 0 ? <div className="welcome"><div className="welcome-mark"><Sparkles size={28}/></div><div className="eyebrow"><span className="dot"/> READY WHEN YOU ARE</div><h1>What are you<br/><em>craving today?</em></h1><p>Tell me what sounds good. I&apos;ll find something that fits your tastes, budget, and dietary needs.</p>
+          <div className="suggestions"><span>NEED A LITTLE INSPIRATION?</span><div>{["Something vegetarian under ₹300", "Find me a comforting biryani", "A mild dinner, please"].map(s => <button key={s} onClick={() => send(s)} disabled={busy}>{s}<ArrowUpRight size={15}/></button>)}</div></div>
+        </div> : <div className="conversation">{messages.map((m, i) => <div className={`message-row ${m.role}`} key={i}>
+          {m.role === "assistant" && <div className="message-icon"><Sparkles size={16}/></div>}
+          <div className="message-content">{m.role === "assistant" && <div className="message-name">GENIE</div>}
+            {m.text && <div className="bubble">{m.text}</div>}
+            {m.trace && m.trace.length > 0 && <details className="trace"><summary><span>Activity</span> <ChevronDown size={14}/></summary>
+              {m.trace.map((e, index) => <div className="trace-entry" key={index}><span className={e.ok === false || e.type === "tool_rejected" ? "trace-dot error-dot" : "trace-dot"}/><div><strong>{label(e.name || "tool")}</strong><span>{e.type === "tool_call" ? "Called" : e.type === "tool_rejected" ? "Blocked" : e.ok ? "Completed" : "Error"}</span>
+                <details><summary>Details</summary><pre>{JSON.stringify(e.type === "tool_call" ? e.arguments : e.result, null, 2)}</pre></details></div></div>)}</details>}
+            {!m.text && busy && i === messages.length - 1 && <div className="thinking"><span/><span/><span/> Finding a good fit</div>}
+          </div></div>)}<div ref={messageEnd}/></div>}
+        <div className="composer-wrap"><form className="composer" onSubmit={e => { e.preventDefault(); send(input); }}><input value={input} onChange={e => setInput(e.target.value)} disabled={busy} placeholder="Ask me anything about food..." aria-label="Message Genie" maxLength={4000}/><button disabled={busy || !input.trim()} aria-label="Send message"><Send size={17}/></button></form><p>Genie checks your preferences before suggesting or ordering.</p></div>
+      </section>
+      <aside className="cart-panel"><div className="cart-top"><div><div className="eyebrow">YOUR ORDER</div><h2>Current cart <span>{cart?.items.reduce((sum, item) => sum + item.quantity, 0) || 0}</span></h2></div><div className="cart-icon"><ShoppingBag size={20}/></div></div>
+        {cart?.items.length ? <div className="cart-filled"><div className="restaurant-label"><UtensilsCrossed size={15}/> {cart.restaurant_name}</div>{cart.items.map(item => <div className="cart-item" key={item.dish_id}><div className="item-count">{item.quantity}×</div><div><strong>{item.name}</strong><small>{money(item.price)} each · Spice {item.spice_level}/5</small>{item.blocked_reason && <small className="error">{label(item.blocked_reason)}</small>}</div><b>{money(item.subtotal)}</b></div>)}
+          <div className="cart-divider"/><div className="total-row"><span>Item total</span><strong>{money(cart.total)}</strong></div><div className="total-row muted"><span>Delivery &amp; fees</span><span>₹0</span></div><div className="cart-divider"/><div className="total-row total"><span>Total</span><strong>{money(cart.total)}</strong></div>
+          {cart.eta_minutes !== null && <div className="eta"><Clock3 size={16}/> Estimated delivery <strong>{Math.ceil(cart.eta_minutes)} min</strong></div>}
+          {cart.warning && <p className="warning">{cart.warning}</p>}
+          {pending && <div className="pending"><CircleHelp size={17}/> Reply “yes” in chat to confirm the displayed preview.</div>}
+        </div> : <div className="empty-cart"><div className="empty-illustration"><ShoppingBag size={34} strokeWidth={1.25}/><span>✦</span></div><h3>A little empty here</h3><p>Tell Genie what you&apos;re craving and your picks will show up here.</p></div>}
+        <div className="cart-foot"><span className="foot-icon"><Check size={14}/></span><div><strong>Made for your preferences</strong><p>Your dietary needs are considered with every order.</p></div></div>
+      </aside></div>}
+      {screen === "profile" && <div className="inner-page"><div className="page-heading"><div className="eyebrow"><span className="dot"/> MAKE IT YOURS</div><h1>Your preferences</h1><p>Help Genie choose food that works for you.</p></div>
+        {profile && <form className="surface profile-card" onSubmit={saveProfile}><div className="surface-head"><div><h2>Food &amp; delivery</h2><p>These details apply to your orders.</p></div><Settings2 size={19}/></div><ProfileFields value={profile} onChange={setProfile}/><button className="button-primary">Save preferences <ArrowRight size={16}/></button></form>}
+      </div>}
+      {screen === "orders" && <div className="inner-page"><div className="page-heading"><div className="eyebrow"><span className="dot"/> FOLLOW ALONG</div><h1>Your orders</h1><p>Check in on your order&apos;s journey.</p></div>
+        <div className="surface order-card"><form className="order-lookup" onSubmit={e => {e.preventDefault(); track(orderId);}}><label>Order ID<input value={orderId} onChange={e => setOrderId(e.target.value)} placeholder="Paste your order ID" required/></label><button className="button-primary">Track order <ArrowRight size={16}/></button></form>
+          {order ? <div className="order-result"><div className="surface-head"><div><span className="status-pill">{label(order.status)}</span><h2>Order {order.order_id}</h2></div><strong>{money(order.total)}</strong></div>
+            <div className="timeline">{order.events.map((event, i) => <div key={i}><span className="timeline-dot"/><div><strong>{label(event.status)}</strong><p>{new Date(event.timestamp * 1000).toLocaleString()}</p></div></div>)}</div>
+            {order.items.map(item => <div className="order-item" key={item.dish_id}><span>{item.quantity} × {item.name}</span><b>{money(item.subtotal)}</b></div>)}
+            {["PLACED", "ACCEPTED"].includes(order.status) && <button className="cancel" onClick={cancelOrder}>Cancel order</button>}</div>
+          : <div className="order-empty"><ShoppingBag size={26}/><p>Enter an order ID to see its status.</p></div>}</div>
+      </div>}
+    </main>
+  </div>;
+}

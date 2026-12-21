@@ -1,0 +1,68 @@
+export type Profile = {
+  city: string; lat: number; lng: number; diet: string; allergens: string[]; budget: number;
+};
+export type Cart = {
+  restaurant_name: string | null; items: { dish_id: string; name: string; quantity: number;
+  price: number; subtotal: number; spice_level: number; blocked_reason: string | null }[];
+  total: number; eta_minutes: number | null; warning: string | null;
+};
+export type Order = {
+  order_id: string; status: string; total: number; placed_at: number;
+  items: { dish_id: string; name: string; quantity: number; subtotal: number }[];
+  events: { status: string; timestamp: number }[];
+};
+export type StreamEvent = {
+  type: string; session_id?: string; name?: string; arguments?: unknown; result?: unknown;
+  ok?: boolean; cart?: Cart | null; text?: string; message?: string;
+  pending_confirmation?: boolean;
+};
+
+export async function request<T>(path: string, token?: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers);
+  if (init?.body) headers.set("Content-Type", "application/json");
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const response = await fetch(`/api${path}`, { ...init, headers, cache: "no-store" });
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
+    throw new Error(detail?.message || `Request failed (${response.status})`);
+  }
+  return response.json() as Promise<T>;
+}
+
+export async function streamChat(token: string, message: string, sessionId: string | null,
+  onEvent: (event: StreamEvent) => void, signal: AbortSignal) {
+  const response = await fetch("/api/chat", {
+    method: "POST", signal,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ message, ...(sessionId ? { session_id: sessionId } : {}) }),
+  });
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
+    throw new Error(detail?.message || `Chat failed (${response.status})`);
+  }
+  if (!response.body) throw new Error("The chat stream is unavailable.");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let completed = false;
+  const process = (block: string) => {
+    const data = block.split(/\r?\n/).filter(line => line.startsWith("data:"))
+      .map(line => line.slice(5).trimStart()).join("\n");
+    if (!data) return;
+    const event = JSON.parse(data) as StreamEvent;
+    if (event.type === "done") completed = true;
+    onEvent(event);
+  };
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+      const blocks = buffer.split(/\r?\n\r?\n/);
+      buffer = blocks.pop() || "";
+      blocks.forEach(process);
+      if (done) break;
+    }
+    if (buffer.trim()) process(buffer);
+    if (!completed) throw new Error("The chat stream ended early. Check your cart before trying again.");
+  } finally { reader.releaseLock(); }
+}
