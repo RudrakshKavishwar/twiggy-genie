@@ -7,18 +7,19 @@ from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import NullPool, StaticPool
 
 from backend.app.models import Base, Dish, Restaurant
 
 ROOT = Path(__file__).resolve().parents[2]
-load_dotenv(ROOT / ".env")
+if not os.getenv("VERCEL"):
+    load_dotenv(ROOT / ".env")
 
 
 def make_engine(url: str):
     if url.startswith(("postgres://", "postgresql://")):
         url = "postgresql+psycopg://" + url.split("://", 1)[1]
-    options = {}
+    options = {"poolclass": NullPool} if url.startswith("postgresql") else {}
     if url.startswith("sqlite"):
         options["connect_args"] = {"check_same_thread": False}
         if url.endswith(":memory:"):
@@ -66,7 +67,14 @@ def initialize(engine) -> None:
                 db.execute(statement.on_conflict_do_update(index_elements=["id"], set_=updates))
 
 
-engine = make_engine(os.getenv("DATABASE_URL", "sqlite:///./twiggy.db"))
+def configured_url() -> str:
+    url = os.getenv("DATABASE_URL")
+    if os.getenv("VERCEL") and (not url or not url.startswith(("postgres://", "postgresql://", "postgresql+psycopg://"))):
+        raise RuntimeError("A PostgreSQL DATABASE_URL is required on Vercel.")
+    return url or "sqlite:///./twiggy.db"
+
+
+engine = make_engine(configured_url())
 
 if __name__ == "__main__":
     initialize(engine)

@@ -43,7 +43,7 @@ def identity(database: Engine, token: str) -> tuple[str, ProfileInput]:
 
 
 def chat_router(database: Engine, model_factory: Callable[[], ToolModel] = create_model,
-                mcp_url: str | None = None) -> APIRouter:
+                mcp_url: str | None = None, local_app=None) -> APIRouter:
     router = APIRouter(prefix="/api")
     bearer = HTTPBearer(auto_error=False)
     store = ChatStore(database)
@@ -57,7 +57,10 @@ def chat_router(database: Engine, model_factory: Callable[[], ToolModel] = creat
         token = credentials.credentials
         user_id, profile = await run_in_threadpool(identity, database, token)
         session_id, turn_id, memory = await run_in_threadpool(store.claim, user_id, body.session_id)
-        url = mcp_url or os.getenv("MCP_URL") or f"http://127.0.0.1:{os.getenv('PORT', '8000')}/mcp"
+        url = mcp_url or (None if os.getenv("VERCEL") else os.getenv("MCP_URL"))
+        use_local = local_app is not None and not url
+        if not url:
+            url = "http://127.0.0.1/mcp"
 
         async def stream():
             turn: Turn | None = None
@@ -67,7 +70,10 @@ def chat_router(database: Engine, model_factory: Callable[[], ToolModel] = creat
                 try:
                     with anyio.fail_after(120):
                         async with httpx.AsyncClient(headers={"Authorization": f"Bearer {token}"},
-                                                      timeout=30) as http:
+                                                      timeout=30,
+                                                      transport=(httpx.ASGITransport(app=local_app)
+                                                                 if use_local
+                                                                 else None)) as http:
                             async with streamable_http_client(url, http_client=http) as (read, write, _):
                                 async with ClientSession(read, write) as client:
                                     await client.initialize()

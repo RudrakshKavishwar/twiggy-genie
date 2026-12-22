@@ -1,19 +1,19 @@
 # Twiggy Genie
 
-Twiggy Genie provides a seeded restaurant catalog, policy-safe cart and order APIs, an authenticated MCP endpoint at `/mcp`, a LangGraph streaming chat API, and a Next.js web app. The database is seeded from the supplied JSON files at startup.
+Twiggy Genie provides a seeded restaurant catalog, policy-safe cart and order APIs, an authenticated MCP endpoint at `/mcp`, a LangGraph streaming chat API, and a Next.js web app. Local startup seeds the database from the supplied JSON files. On Vercel, initialize Neon before deployment using the deployment guide.
 
 ## Deployment
 
 Replace these placeholders with your deployed URLs after setup.
 
 - Web — `https://YOUR-VERCEL-PROJECT.vercel.app`
-- Backend — `https://YOUR-RENDER-SERVICE.onrender.com`
-- MCP — `https://YOUR-RENDER-SERVICE.onrender.com/mcp`
+- Backend — `https://YOUR-BACKEND-PROJECT.vercel.app`
+- MCP — `https://YOUR-BACKEND-PROJECT.vercel.app/mcp`
 
-Follow the [Render and Vercel deployment guide](docs/DEPLOY.md). To request a test token, replace the backend hostname in this command. Keep the returned token private.
+Follow the [Vercel deployment guide](docs/DEPLOY.md). To request a test token, replace the backend hostname in this command. Keep the returned token private.
 
 ```bash
-curl -X POST 'https://YOUR-RENDER-SERVICE.onrender.com/api/eval/token' \
+curl -X POST 'https://YOUR-BACKEND-PROJECT.vercel.app/api/eval/token' \
   -H 'Content-Type: application/json' \
   -d '{"diet":"veg","allergens":[],"city":"Bengaluru","budget":500}'
 ```
@@ -79,7 +79,7 @@ Search supports query, cuisine, diet, veg, max_price, min_rating (restaurant rat
 - DATABASE_URL defaults to local SQLite. A PostgreSQL URL uses the psycopg driver.
 - TOKEN_TTL_SECONDS defaults to 86400.
 - OTP_MODE defaults to `DEMO_OTP`; demo responses show a six-digit code for local testing. Set a production sender implementation before using another mode. `OTP_RESEND_COOLDOWN_SECONDS` defaults to 30 and `PIN_LOCK_SECONDS` to 900.
-- EVAL_RATE_LIMIT defaults to 60 requests per minute per running server process.
+- EVAL_RATE_LIMIT defaults to 60 requests per minute shared across instances through the database.
 - ENFORCE_OPEN_HOURS defaults to false. A closed restaurant is always blocked. Enable this setting to enforce scheduled hours in Asia/Kolkata, including overnight hours.
 - DELIVERY_KMPH defaults to 20. ETA uses the dish preparation time plus straight-line travel time.
 - Prices are in rupees. Cart totals use the sum of price times quantity, with no fees or taxes.
@@ -180,12 +180,12 @@ LLM_PROVIDER=openrouter
 LLM_MODEL=nvidia/nemotron-3.5-lightning:free
 OPENROUTER_API_KEY=paste-your-key-here
 OPENROUTER_MAX_TOKENS=500
-MCP_URL=http://127.0.0.1:8000/mcp
+MCP_URL=
 ```
 
 Groq remains available with `LLM_PROVIDER=groq`, `LLM_MODEL=openai/gpt-oss-20b`, and `GROQ_API_KEY`. Gemini remains available with `LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-3.8-flash`, and `GOOGLE_API_KEY` (or `GEMINI_API_KEY`). `LLM_API_KEY` can supply the selected provider's key instead. Keep all keys in `.env`. Model requests are limited to the seven advertised tool definitions and at most eight actual MCP calls per chat turn. Per-minute 429s are retried up to `LLM_RETRY_ATTEMPTS` (default 3), respecting `Retry-After` up to `LLM_RETRY_MAX_WAIT_SECONDS` (default 45). Daily limits are reported without retries. Provider errors remain recoverable chat responses with a safe error category in the event trace.
 
-Restart the backend after editing .env or installing updated requirements. The MCP_URL must point to the same running backend's /mcp endpoint. For local development this defaults to http://127.0.0.1:8000/mcp. Change the port in MCP_URL if the server listens elsewhere.
+Restart the backend after editing .env or installing updated requirements. Genie uses the same application's stateless MCP endpoint by default. Set MCP_URL only to override it with a reachable MCP endpoint during local testing. Vercel uses the local application transport.
 
 ### Streaming chat endpoint
 

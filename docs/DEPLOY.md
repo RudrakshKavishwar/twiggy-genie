@@ -1,52 +1,59 @@
-# Deployment
+# Deploy both projects on Vercel
 
-Deploy the backend first, then the web app. The backend serves both `/api` and `/mcp`. The steps below use your existing Neon database. No live deployment has been created by this guide.
+Use two projects connected to the same Git repository. Set their Root Directories to `backend` and `web`. Neon stores all application state. The backend project serves `/api`, `/mcp` and `/health` through one FastAPI function.
 
-## Render
+## 1. Prepare Neon
 
-1. Open the Render dashboard, choose **New → Web Service**, and connect the GitHub repository.
-2. Choose **Docker** as the runtime. Leave the root directory at the repository root. Set the Dockerfile path to `backend/Dockerfile` and the Docker build context to `.`.
-3. Choose an instance plan. Under environment variables, add `DATABASE_URL` using the Neon connection string from your private dashboard. Keep its SSL parameters. Add `LLM_PROVIDER`, `LLM_MODEL` and the matching provider key for Genie chat.
-4. Set `CORS_ALLOWED_ORIGINS` to the exact Vercel production origin. Set `MCP_ALLOWED_HOSTS` to a comma-separated list containing the Render hostname without a scheme and the local hosts you need. Set `MCP_ALLOWED_ORIGINS` to the permitted browser origins. Keep these lists narrow.
-5. Leave `PORT` to Render and `HOST` at its default. Leave `MCP_URL` unset so Genie calls the local MCP endpoint on the service port.
-6. Set the health check path to `/health`, then create the service. Wait for the deploy to become healthy. Copy the service HTTPS URL. If the Vercel domain is not known yet, update the origin settings and redeploy after creating the web project.
-7. Visit `/health` on the service URL. It checks the database. Startup creates missing tables and seeds catalog data, so the Neon user needs schema and write permissions. Use a database intended for this application and back it up before deployment.
+1. Open your Neon project and select the database intended for Twiggy Genie.
+2. Copy its pooled connection string privately. Keep the SSL settings.
+3. From the repository root, set `DATABASE_URL` in your private local `.env`, install `backend/requirements.txt` with Python 3.13, then run `python -m backend.app.db` once. This creates tables, applies the existing additive migrations and upserts the catalog. Back up an existing database before running it.
+4. Keep the connection string out of Git. The function never seeds or migrates during requests.
 
-## Vercel
+## 2. Create the backend project
 
-1. In Vercel choose **Add New → Project**, import the same repository and select **Next.js**.
-2. Set **Root Directory** to `web`. Keep the detected install and build settings.
-3. Add `BACKEND_URL` to the Production environment using the Render HTTPS service URL. Do not include `/api` or `/mcp`. Add it to Preview too if you use preview deployments.
-4. Deploy. Copy the production domain and add its exact origin to the Render CORS and MCP origin settings. Redeploy Render. Preview domains need their own origin entries if used.
-5. Open the Vercel site, sign in, and try a chat and cart. Check `/health` directly on Render if requests fail. Redeploy Vercel after changing `BACKEND_URL` because rewrites are built into the deployment.
+1. In Vercel choose **Add New → Project** and import this repository.
+2. Set **Root Directory** to `backend` and select the **FastAPI** preset. Leave the build command at its default.
+3. Open **Environment Variables** and add `DATABASE_URL`, `LLM_PROVIDER`, `LLM_MODEL` and the matching provider key. Select Production and any environments you intend to use.
+4. Set `MCP_ALLOWED_HOSTS` to include the backend project hostname without a scheme and `127.0.0.1`. Add `localhost` if needed. Leave `MCP_URL` unset so Genie uses the same application through the stateless MCP transport.
+5. Deploy. Open the backend URL followed by `/health`. If it fails, check the database connection and schema setup without copying credentials into logs.
+6. Copy the production backend HTTPS URL. Disable deployment protection for the production API if public MCP access is required, or configure authorized access through Vercel protection.
+
+## 3. Create the web project
+
+1. Choose **Add New → Project** again and import the same repository.
+2. Set **Root Directory** to `web` and select **Next.js**.
+3. Add `BACKEND_URL` with the backend HTTPS base URL, without a path. Select Production and any intended Preview environments.
+4. Deploy. Copy the web production origin.
+5. In the backend project settings add that origin to `CORS_ALLOWED_ORIGINS` and `MCP_ALLOWED_ORIGINS`. Use comma-separated exact origins for additional trusted domains. Redeploy the backend after changes.
+6. Open the web site and check login, chat streaming and checkout. Redeploy the web project after changing `BACKEND_URL`, since rewrites are built at deployment time.
 
 ## Environment variables
 
-Set secrets only in the hosting dashboards. Never commit `.env` files. Optional settings can be omitted to use application defaults.
-
-| Variable | Purpose |
+| Name | Purpose |
 | --- | --- |
-| `DATABASE_URL` | Neon PostgreSQL connection string |
-| `HOST`, `PORT` | Backend bind address and port; Render supplies the port |
-| `CORS_ALLOWED_ORIGINS` | Comma-separated web origins |
-| `MCP_ALLOWED_HOSTS`, `MCP_ALLOWED_ORIGINS` | Comma-separated MCP host and browser origin allowlists |
-| `MCP_URL` | Optional internal MCP endpoint override |
-| `BACKEND_URL` | Vercel backend HTTPS base URL |
-| `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY` | Provider, model and optional shared key setting |
-| `GROQ_API_KEY`, `GOOGLE_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | Provider-specific key alternatives |
-| `OPENROUTER_MAX_TOKENS` | OpenRouter response limit |
-| `LLM_RETRY_ATTEMPTS`, `LLM_RETRY_MAX_WAIT_SECONDS` | Provider retry settings |
+| `DATABASE_URL` | Pooled Neon PostgreSQL connection |
+| `BACKEND_URL` | Web project backend base URL |
+| `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY` | Provider, model and optional shared key |
+| `GROQ_API_KEY`, `GOOGLE_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | Provider-specific keys |
+| `CORS_ALLOWED_ORIGINS`, `MCP_ALLOWED_HOSTS`, `MCP_ALLOWED_ORIGINS` | Backend allowlists |
+| `OPENROUTER_MAX_TOKENS`, `LLM_RETRY_ATTEMPTS`, `LLM_RETRY_MAX_WAIT_SECONDS` | Model limits and retries |
 | `TOKEN_TTL_SECONDS`, `OTP_MODE`, `OTP_RESEND_COOLDOWN_SECONDS`, `PIN_LOCK_SECONDS` | Authentication settings |
-| `EVAL_RATE_LIMIT` | Test token request limit |
-| `ENFORCE_OPEN_HOURS`, `DELIVERY_KMPH`, `SIM_STEP_SECONDS` | Commerce and simulator settings |
-| `EVAL_DELAY_SECONDS`, `EVAL_BASE_URL` | Local evaluation settings |
-| `RUN_POSTGRES_TESTS`, `CHECK_BASE_URL` | Optional PostgreSQL tests and deployment smoke check |
+| `EVAL_RATE_LIMIT` | Shared database-backed test-token limit |
+| `ENFORCE_OPEN_HOURS`, `DELIVERY_KMPH`, `SIM_STEP_SECONDS` | Commerce settings |
+| `HOST`, `PORT`, `MCP_URL` | Local server overrides; leave unset on Vercel |
+| `EVAL_DELAY_SECONDS`, `EVAL_BASE_URL`, `RUN_POSTGRES_TESTS`, `CHECK_BASE_URL` | Local evaluation and test settings |
 
-The default demo OTP sender displays codes in the response. It is suitable for demonstrations only. A real SMS sender must be implemented and configured before accepting real users. The test-token endpoint is intentionally public and rate limited per process.
+The demo OTP sender displays codes on screen. Implement a real SMS sender before accepting real users. The public test-token endpoint is rate limited in the database.
+
+## Local verification
+
+From the repository root, initialize the database as above. Run the backend with `python -m backend.serve` or link the backend directory to the Vercel project and run `vercel dev`. Run `python scripts/check_deployment.py` with `CHECK_BASE_URL` set to the local backend URL. Run `python -m pytest -q` and opt into PostgreSQL tests with `RUN_POSTGRES_TESTS`.
+
+The Vercel function requests up to the duration specified in `backend/vercel.json`. Available limits depend on the Vercel plan and compute settings. Streaming uses SSE. Function instances may be recycled at any time, so chat state, OTP challenges, confirmations and order status are stored or derived from PostgreSQL. PostgreSQL connections use NullPool.
 
 ## References
 
-- [Render Docker deployments](https://render.com/docs/docker)
-- [Render health checks](https://render.com/docs/health-checks)
-- [Vercel build and root directory settings](https://vercel.com/docs/builds/configure-a-build)
+- [Vercel FastAPI deployment](https://vercel.com/docs/frameworks/backend/fastapi)
+- [Vercel Python runtime](https://vercel.com/docs/functions/runtimes/python)
+- [Vercel project root directory](https://vercel.com/docs/builds/configure-a-build)
 - [Vercel environment variables](https://vercel.com/docs/environment-variables)

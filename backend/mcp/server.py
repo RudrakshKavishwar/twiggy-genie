@@ -99,8 +99,9 @@ def create_server(database: Engine) -> Server:
 class MCPHttpEndpoint:
     """Authenticate every request before handing it to the SDK transport."""
 
-    def __init__(self, database: Engine):
+    def __init__(self, database: Engine, per_request: bool = False):
         self.database = database
+        self.per_request = per_request
         self.manager: StreamableHTTPSessionManager | None = None
 
     @asynccontextmanager
@@ -136,6 +137,16 @@ class MCPHttpEndpoint:
             response = JSONResponse({"code": "AUTH_UNAVAILABLE", "message": "Authentication unavailable.",
                                      "suggestion": "Retry shortly."}, status_code=503)
             await response(scope, receive, send)
+            return
+        if self.per_request:
+            # The SDK manager owns a task group. Scope it to this request on
+            # platforms that do not run ASGI lifespan events.
+            manager = StreamableHTTPSessionManager(
+                app=create_server(self.database), stateless=True, json_response=True,
+                security_settings=security_settings(),
+            )
+            async with manager.run():
+                await manager.handle_request(scope, receive, send)
             return
         manager = self.manager
         if manager is None:

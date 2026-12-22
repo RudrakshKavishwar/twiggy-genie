@@ -1,8 +1,6 @@
 import os
 import time
-from collections import deque
 from contextlib import asynccontextmanager
-from threading import Lock
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Query
@@ -30,14 +28,19 @@ from backend.services import auth, catalog, commerce
 from backend.services.transactions import invalidate_confirmations, lock_profile
 
 
-def create_app(database=engine, *, model_factory=create_model, mcp_url=None) -> FastAPI:
-    mcp = MCPHttpEndpoint(database)
+def create_app(database=engine, *, model_factory=create_model, mcp_url=None, serverless=None) -> FastAPI:
+    if serverless is None:
+        serverless = bool(os.getenv("VERCEL"))
+    mcp = MCPHttpEndpoint(database, per_request=serverless)
 
     @asynccontextmanager
     async def lifespan(_app):
-        initialize(database)
-        async with mcp.run():
+        if serverless:
             yield
+        else:
+            initialize(database)
+            async with mcp.run():
+                yield
 
     app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
     origins = [origin.strip() for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if origin.strip()]
@@ -51,8 +54,6 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None) -> 
         with database.connect() as connection:
             connection.execute(text("SELECT 1"))
         return {"status": "ok"}
-    attempts: deque[float] = deque()
-    rate_lock = Lock()
 
     @app.exception_handler(HTTPException)
     async def handle_error(_request, exc):
@@ -134,13 +135,8 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None) -> 
 
     @app.post("/api/eval/token", response_model=TokenResponse)
     def eval_token(body: EvalProfile, db: Session = Depends(session)):
-        with rate_lock:
-            now = time.monotonic()
-            while attempts and attempts[0] <= now - 60:
-                attempts.popleft()
-            if len(attempts) >= int(os.getenv("EVAL_RATE_LIMIT", "60")):
-                fail("RATE_LIMITED", "Too many eval requests.", "Wait one minute.", 429)
-            attempts.append(now)
+        from backend.services.rate_limit import check_eval_limit
+        check_eval_limit(db)
         token = auth.eval_user(db, body)
         db.commit()
         return {"token": token}
@@ -215,7 +211,7 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None) -> 
         db.commit()
         return result
 
-    app.include_router(chat_router(database, model_factory, mcp_url))
+    app.include_router(chat_router(database, model_factory, mcp_url, local_app=app))
     app.router.routes.append(Route("/mcp", endpoint=mcp, include_in_schema=False))
     return app
 

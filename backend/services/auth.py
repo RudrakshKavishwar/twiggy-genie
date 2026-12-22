@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from backend.app.models import OTPChallenge, Profile, Restaurant, Token, User
@@ -57,6 +57,10 @@ def request_otp(db: Session, phone: str, purpose: str) -> dict:
     auth contract.
     """
     phone = normalize_phone(phone)
+    if db.bind.dialect.name == "postgresql":
+        # Serialize requests for the same phone across function instances.
+        lock_id = int.from_bytes(hashlib.sha256(phone.encode()).digest()[:8], "big", signed=True)
+        db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_id})
     now = time.time()
     cooldown = int(os.getenv("OTP_RESEND_COOLDOWN_SECONDS", "30"))
     challenge = db.scalar(select(OTPChallenge).where(
@@ -89,7 +93,7 @@ def request_otp(db: Session, phone: str, purpose: str) -> dict:
 
 
 def verify_otp(db: Session, challenge_id: str, otp: str) -> OTPChallenge:
-    challenge = db.get(OTPChallenge, challenge_id)
+    challenge = db.scalar(select(OTPChallenge).where(OTPChallenge.id == challenge_id).with_for_update())
     now = time.time()
     if challenge is None or challenge.consumed_at is not None:
         fail("OTP_INVALID", "That OTP challenge is not valid.", "Request a new OTP.", 401)
@@ -110,7 +114,7 @@ def verify_otp(db: Session, challenge_id: str, otp: str) -> OTPChallenge:
 
 
 def _verified_challenge(db: Session, challenge_id: str, phone: str, purpose: str) -> OTPChallenge:
-    challenge = db.get(OTPChallenge, challenge_id)
+    challenge = db.scalar(select(OTPChallenge).where(OTPChallenge.id == challenge_id).with_for_update())
     if challenge is None or challenge.phone != phone or challenge.purpose != purpose or challenge.verified_at is None:
         fail("OTP_REQUIRED", "Verify the OTP before continuing.", "Request and verify a fresh OTP.", 401)
     if challenge.expires_at <= time.time() or challenge.consumed_at is not None:
@@ -138,7 +142,7 @@ def create_phone_user(db: Session, phone: str, name: str, pin: str,
 def phone_login(db: Session, phone: str, pin: str, challenge_id: str) -> str:
     phone = normalize_phone(phone)
     challenge = _verified_challenge(db, challenge_id, phone, "login")
-    user = db.scalar(select(User).where(User.phone == phone))
+    user = db.scalar(select(User).where(User.phone == phone).with_for_update())
     if user is None or not user.pin_hash:
         fail("INVALID_CREDENTIALS", "Phone number or PIN is incorrect.", "Check your details.", 401)
     if user.pin_locked_until and user.pin_locked_until > time.time():
@@ -163,7 +167,7 @@ def phone_login(db: Session, phone: str, pin: str, challenge_id: str) -> str:
 def phone_otp_login(db: Session, phone: str, challenge_id: str) -> str:
     phone = normalize_phone(phone)
     challenge = _verified_challenge(db, challenge_id, phone, "login")
-    user = db.scalar(select(User).where(User.phone == phone))
+    user = db.scalar(select(User).where(User.phone == phone).with_for_update())
     if user is None:
         fail("INVALID_CREDENTIALS", "Phone number is not registered.", "Sign up first.", 401)
     challenge.consumed_at = time.time()

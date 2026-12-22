@@ -137,3 +137,10 @@ class ChatSession(Base):
     id: Mapped[str] = mapped_column(primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     state: Mapped[dict] = mapped_column(JSON)
+
+
+class RateLimit(Base):
+    __tablename__ = "rate_limits"
+    key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    count: Mapped[int]
+    expires_at: Mapped[float]
