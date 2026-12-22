@@ -2,6 +2,22 @@
 
 Twiggy Genie provides a seeded restaurant catalog, policy-safe cart and order APIs, an authenticated MCP endpoint at `/mcp`, a LangGraph streaming chat API, and a Next.js web app. The database is seeded from the supplied JSON files at startup.
 
+## Deployment
+
+Replace these placeholders with your deployed URLs after setup.
+
+- Web — `https://YOUR-VERCEL-PROJECT.vercel.app`
+- Backend — `https://YOUR-RENDER-SERVICE.onrender.com`
+- MCP — `https://YOUR-RENDER-SERVICE.onrender.com/mcp`
+
+Follow the [Render and Vercel deployment guide](docs/DEPLOY.md). To request a test token, replace the backend hostname in this command. Keep the returned token private.
+
+```bash
+curl -X POST 'https://YOUR-RENDER-SERVICE.onrender.com/api/eval/token' \
+  -H 'Content-Type: application/json' \
+  -d '{"diet":"veg","allergens":[],"city":"Bengaluru","budget":500}'
+```
+
 ## Local setup (Windows PowerShell)
 
 Open PowerShell in this project folder. Python 3.13 is the project target. If it is missing, install it from https://www.python.org/downloads/ or run:
