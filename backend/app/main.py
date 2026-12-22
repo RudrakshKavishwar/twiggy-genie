@@ -9,6 +9,8 @@ from fastapi import Depends, FastAPI, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException
@@ -38,6 +40,17 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None) -> 
             yield
 
     app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
+    origins = [origin.strip() for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if origin.strip()]
+    if origins:
+        app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST", "PUT", "OPTIONS"],
+                           allow_headers=["Authorization", "Content-Type", "Mcp-Session-Id", "Mcp-Protocol-Version"],
+                           expose_headers=["Mcp-Session-Id"])
+
+    @app.get("/health", include_in_schema=False)
+    def health():
+        with database.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        return {"status": "ok"}
     attempts: deque[float] = deque()
     rate_lock = Lock()
 
