@@ -17,6 +17,7 @@ from backend.agent.constraints import Candidate, candidate_block, extract_limits
 from backend.agent.llm import BoundModel, ToolModel
 from backend.agent.memory import Memory, PendingConfirmation
 from backend.agent.retry import classify, invoke_with_retry
+from backend.mcp.tools import ToolError
 from backend.app.schemas import CartChange, CartView, PreviewInput, PreviewResponse, ProfileInput, SearchFilters
 
 logger = logging.getLogger(__name__)
@@ -114,7 +115,13 @@ class Turn:
         writer({"type": "tool_call", "name": name, "arguments": arguments, "index": self.calls})
         try:
             response = await self.client.call_tool(name, arguments)
-            data = response.structuredContent or error("MCP_ERROR", "The tool returned no structured result.")
+            if response.isError:
+                try:
+                    data = ToolError.model_validate_json(response.content[0].text).model_dump()
+                except (AttributeError, IndexError, ValidationError):
+                    data = error("MCP_ERROR", "The tool returned an unrecognized error.")
+            else:
+                data = response.structuredContent or error("MCP_ERROR", "The tool returned no structured result.")
             outcome = Outcome(not response.isError and response.structuredContent is not None, data)
         except Exception as exc:
             logger.warning("MCP call %s failed: %s", name, type(exc).__name__)

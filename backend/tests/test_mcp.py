@@ -92,10 +92,12 @@ async def tool(session, name, args=None):
 async def error(session, name, args, code):
     result = await session.call_tool(name, args)
     assert result.isError
-    assert result.structuredContent["code"] == code
-    assert set(result.structuredContent) == {"code", "message", "suggestion"}
-    assert json.loads(result.content[0].text) == result.structuredContent
-    no_injection(result.structuredContent)
+    assert result.structuredContent is None
+    assert len(result.content) == 1 and result.content[0].type == "text"
+    payload = json.loads(result.content[0].text)
+    assert payload["code"] == code
+    assert set(payload) == {"code", "message", "suggestion"}
+    no_injection(payload)
 
 
 def user_order_count(engine, token):
@@ -267,3 +269,48 @@ def test_app_lifespan_can_restart():
                 assert client.post("/mcp").status_code == 401
     finally:
         engine.dispose()
+
+def test_all_tool_errors_are_clean_mcp_results(live_server):
+    from sqlalchemy import select
+    from backend.app.models import Confirmation, Dish, Restaurant
+
+    base, engine = live_server
+    with Session(engine) as db:
+        rows = list(db.execute(select(Dish, Restaurant).join(Restaurant).where(Restaurant.is_open.is_(True))))
+        allergen = next(d.id for d, r in rows if r.city == "Bengaluru" and d.veg_type == "veg"
+                        and "dairy" in d.allergens)
+        nonveg = next(d.id for d, r in rows if r.city == "Bengaluru" and d.veg_type == "nonveg")
+        safe = next(d.id for d, r in rows if r.city == "Bengaluru" and d.veg_type == "veg"
+                    and not d.allergens and d.price > 100)
+        closed = db.scalar(select(Dish.id).join(Restaurant).where(
+            Restaurant.city == "Bengaluru", Restaurant.is_open.is_(False)))
+
+    async def flow():
+        restricted = await identity(base, allergens=["dairy"])
+        pune = await identity(base, city="Pune", diet="nonveg", allergens=[])
+        normal = await identity(base, allergens=[], budget=10000)
+        async with connect(base, restricted) as session:
+            await error(session, "add_to_cart", {"dish_id": allergen, "quantity": 1}, "ALLERGEN_RESTRICTION")
+            await error(session, "add_to_cart", {"dish_id": nonveg, "quantity": 1}, "DIET_RESTRICTION")
+            if closed:
+                await error(session, "add_to_cart", {"dish_id": closed, "quantity": 1}, "RESTAURANT_CLOSED")
+        async with connect(base, pune) as session:
+            await error(session, "add_to_cart", {"dish_id": "D0001", "quantity": 1}, "OTHER_CITY")
+        async with connect(base, normal) as session:
+            for name in EXPECTED_TOOLS:
+                await error(session, name, {"unexpected_field": True}, "VALIDATION_ERROR")
+            await error(session, "place_order", {"confirmation_id": "fake"}, "INVALID_CONFIRMATION")
+            await tool(session, "add_to_cart", {"dish_id": safe, "quantity": 1})
+            preview = await tool(session, "preview_order")
+            with Session(engine) as db, db.begin():
+                db.get(Confirmation, preview["confirmation_id"]).expires_at = time.time() - 1
+            await error(session, "place_order", {"confirmation_id": preview["confirmation_id"]},
+                        "CONFIRMATION_EXPIRED")
+            await tool(session, "add_to_cart", {"dish_id": safe, "quantity": 20, "mode": "set"})
+            preview = await tool(session, "preview_order")
+            args = {"confirmation_id": preview["confirmation_id"]}
+            await error(session, "place_order", args, "HIGH_VALUE_CONFIRMATION_REQUIRED")
+            await tool(session, "place_order", {**args, "high_value_confirmed": True})
+            await error(session, "place_order", args, "CONFIRMATION_USED")
+
+    asyncio.run(flow())

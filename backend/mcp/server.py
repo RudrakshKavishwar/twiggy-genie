@@ -40,7 +40,6 @@ def security_settings() -> TransportSecuritySettings:
 def error_result(error: ToolError) -> types.CallToolResult:
     return types.CallToolResult(
         content=[types.TextContent(type="text", text=error.model_dump_json())],
-        structuredContent=error.model_dump(),
         isError=True,
     )
 
@@ -87,7 +86,12 @@ def create_server(database: Engine) -> Server:
             return error_result(ToolError(code="VALIDATION_ERROR", message=message,
                                           suggestion="Correct the tool arguments."))
         except HTTPException as exc:
-            return error_result(ToolError.model_validate(exc.detail))
+            try:
+                error = ToolError.model_validate(exc.detail)
+            except ValidationError:
+                error = ToolError(code="INTERNAL_ERROR", message="The tool could not complete.",
+                                  suggestion="Retry or check the cart before continuing.")
+            return error_result(error)
         except Exception as exc:
             logger.error("Commerce tool %s failed: %s", name, type(exc).__name__)
             return error_result(ToolError(code="INTERNAL_ERROR", message="The tool could not complete.",
