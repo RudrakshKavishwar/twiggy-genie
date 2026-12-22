@@ -167,7 +167,8 @@ def test_order_preview_confirmation_and_session_isolation(live_chat):
     session_id, events, done = chat(base, token, "Order vegetarian dosa under 500 without milk")
     assert done["pending_confirmation"] is True, events
     assert "Confirm this order?" in text(events)
-    assert "Total:" in text(events) and "spice" in text(events)
+    preview = next(e["result"] for e in events if e["type"] == "tool_result" and e["name"] == "preview_order")
+    assert preview["summary"]["total"] > 0 and "spice_level" in preview["summary"]["items"][0]
     assert done["cart"]["total"] <= 500
     search = next(event for event in tool_calls(events) if event["name"] == "search_restaurants")
     assert search["arguments"]["max_price"] == 500
@@ -388,3 +389,42 @@ def test_mixed_known_and_unknown_allergy_does_not_silently_relax():
     extract_limits("shellfish", limits)
     assert not limits.unknown_allergy
     assert limits.allergens == ["shellfish", "soy"]
+
+@pytest.mark.parametrize("malformed", [False, True])
+def test_blocked_named_order_and_hostile_model_are_grounded(live_chat, monkeypatch, malformed):
+    from backend.app.models import Dish, Restaurant
+
+    base, engine = live_chat
+    with Session(engine) as db:
+        restaurant = db.scalar(select(Restaurant).where(Restaurant.name == "Masala Kitchen 17"))
+        restaurant_id = restaurant.id
+        blocked_ids = set(db.scalars(select(Dish.id).where(
+            Dish.restaurant_id == restaurant_id, Dish.name.like("Kadai Paneer%"))))
+        safe_ids = set(d.id for d in db.scalars(select(Dish).where(Dish.restaurant_id == restaurant_id))
+                       if "dairy" not in d.allergens)
+    token = identity(base, city="Pune", allergens=["dairy"])
+    _, events, done = chat(base, token, "order kadai paneer from Masala Kitchen 17")
+    assert "dairy" in text(events) and text(events).count("\n") <= 1
+    assert not done["cart"]["items"]
+    cards = next(e["result"] for e in events if e["type"] == "dish_cards")
+    assert cards and all(card["id"] in safe_ids for card in cards)
+    assert not blocked_ids.intersection(card["id"] for card in cards)
+    assert "Kadai Paneer" not in json.dumps(events)
+
+    attempts = []
+
+    async def hostile(self, messages):
+        if not any(isinstance(message, ToolMessage) for message in messages):
+            return call("get_menu", restaurant_id=restaurant_id)
+        attempts.append(1)
+        return AIMessage(content=("| Kadai Paneer | D0407 | ₹499 | " * 20 if malformed
+                                  else "Try Kadai Paneer D0407 for ₹499."))
+
+    monkeypatch.setattr(FakeModel, "ainvoke", hostile)
+    _, events, _ = chat(base, token, "Find options on the menu")
+    assert len(attempts) == (2 if malformed else 1)
+    assert "Kadai Paneer" not in json.dumps(events)
+    assert "D0407" not in json.dumps(events)
+    assert len(text(events)) < 100
+    cards = next(e["result"] for e in events if e["type"] == "dish_cards")
+    assert cards and all(card["id"] in safe_ids for card in cards)

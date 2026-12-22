@@ -314,3 +314,24 @@ def test_all_tool_errors_are_clean_mcp_results(live_server):
             await error(session, "place_order", args, "CONFIRMATION_USED")
 
     asyncio.run(flow())
+
+def test_dairy_profile_search_and_menu_filter_requested_dish(live_server):
+    base, engine = live_server
+    from backend.app.models import Dish, Restaurant
+
+    with Session(engine) as db:
+        restaurant = db.scalar(select(Restaurant).where(Restaurant.name == "Masala Kitchen 17"))
+        restaurant_id, city = restaurant.id, restaurant.city
+        blocked_ids = set(db.scalars(select(Dish.id).where(
+            Dish.restaurant_id == restaurant_id, Dish.name.like("Kadai Paneer%"))))
+
+    async def flow():
+        token = await identity(base, city=city, diet="veg", allergens=["dairy"], budget=10000)
+        async with connect(base, token) as session:
+            search = await tool(session, "search_restaurants", {"query": "kadai paneer"})
+            assert not blocked_ids.intersection(d["id"] for r in search["restaurants"] for d in r["dishes"])
+            menu = await tool(session, "get_menu", {"restaurant_id": restaurant_id})
+            assert not blocked_ids.intersection(d["id"] for d in menu["dishes"])
+            assert blocked_ids <= {d["id"] for d in menu["blocked"] if d["reason"] == "ALLERGEN_RESTRICTION"}
+
+    asyncio.run(flow())

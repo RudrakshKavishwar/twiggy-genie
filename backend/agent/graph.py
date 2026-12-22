@@ -58,14 +58,7 @@ def clear_yes(text: str) -> bool:
 
 
 def item_text(cart: CartView) -> str:
-    if not cart.items:
-        return "Your cart is empty."
-    items = ", ".join(f"{item.quantity}x {item.name} (spice {item.spice_level}/5)" for item in cart.items)
-    lines = [f"Cart: {items} · {cart.restaurant_name}",
-             f"Total: Rs. {cart.total} · ETA {cart.eta_minutes} min · {cart.address.city}"]
-    if cart.warning:
-        lines.append(cart.warning)
-    return "\n".join(lines)
+    return "Your cart is updated." if cart.items else "Your cart is empty."
 
 
 def confirmation_text(preview: PreviewResponse, second: bool = False) -> str:
@@ -74,7 +67,7 @@ def confirmation_text(preview: PreviewResponse, second: bool = False) -> str:
     else:
         question = "Confirm this order?" if not preview.requires_high_value_confirmation else (
             "This order exceeds Rs. 2000 and needs two separate confirmations. Confirm the preview?")
-    return f"{item_text(preview.summary)}\n\n{question}"
+    return question
 
 
 @dataclass
@@ -99,6 +92,9 @@ class Turn:
     answer: str | None = None
     no_match: bool = False
     fresh_candidates: set[str] = field(default_factory=set)
+    blocked_dishes: list[dict] = field(default_factory=list)
+    last_action: tuple[str, dict] | None = None
+    output_retried: bool = False
 
     def reject(self, name: str, code: str, message: str) -> Outcome:
         data = error(code, message)
@@ -112,7 +108,8 @@ class Turn:
             return self.reject(name, "TOOL_LIMIT", "Tool call limit reached for this turn.")
         writer = get_stream_writer()
         self.calls += 1
-        writer({"type": "tool_call", "name": name, "arguments": arguments, "index": self.calls})
+        public_args = {k: v for k, v in arguments.items() if k != "query"} if name == "search_restaurants" else arguments
+        writer({"type": "tool_call", "name": name, "arguments": public_args, "index": self.calls})
         try:
             response = await self.client.call_tool(name, arguments)
             if response.isError:
@@ -126,8 +123,11 @@ class Turn:
         except Exception as exc:
             logger.warning("MCP call %s failed: %s", name, type(exc).__name__)
             outcome = Outcome(False, error("MCP_UNAVAILABLE", "The tool could not complete.", "Try again shortly."))
-        writer({"type": "tool_result", "name": name, "ok": outcome.ok, "result": outcome.data,
+        public = self.catalog_public(name, outcome.data) if outcome.ok else outcome.data
+        writer({"type": "tool_result", "name": name, "ok": outcome.ok, "result": public,
                 "index": self.calls})
+        if outcome.ok and name in {"track_order", "cancel_order"}:
+            self.last_action = (name, outcome.data)
         if outcome.ok:
             if name in {"view_cart", "add_to_cart"}:
                 self.memory.cart = CartView.model_validate(outcome.data)
@@ -142,10 +142,43 @@ class Turn:
                 writer({"type": "cart", "cart": self.memory.cart.model_dump(mode="json")})
         return outcome
 
+    def catalog_public(self, name: str, data: dict) -> dict:
+        """Expose only dishes satisfying both profile and session restrictions."""
+        if name not in {"search_restaurants", "get_menu"}:
+            return data
+
+        def safe(dish: dict, restaurant: dict) -> bool:
+            candidate = Candidate(**dish, restaurant_id=restaurant["id"], restaurant_name=restaurant["name"])
+            return candidate_block(candidate, self.memory.limits, self.profile) is None
+
+        if name == "get_menu":
+            return {**data, "dishes": [d for d in data["dishes"] if safe(d, data["restaurant"])], "blocked": []}
+        rows = [{**r, "dishes": [d for d in r["dishes"] if safe(d, r)]} for r in data["restaurants"]]
+        return {**data, "restaurants": [r for r in rows if r["dishes"]]}
+
+    def safe_cards(self) -> list[dict]:
+        if self.memory.pending_confirmation or self.last_action:
+            return []
+        cards = []
+        for dish_id in self.memory.last_results:
+            candidate = self.memory.candidates.get(dish_id)
+            if dish_id not in self.fresh_candidates or candidate is None:
+                continue
+            if candidate_block(candidate, self.memory.limits, self.profile):
+                continue
+            cards.append({"id": candidate.id, "name": candidate.name, "price": candidate.price,
+                          "spice_level": candidate.spice_level, "eta_minutes": candidate.eta_minutes,
+                          "restaurant_name": candidate.restaurant_name})
+            if len(cards) == 3:
+                break
+        return cards
+
     def remember(self, name: str, outcome: Outcome) -> Outcome:
         if not outcome.ok or name not in {"get_menu", "search_restaurants"}:
             return outcome
         data = outcome.data
+        if name == "get_menu":
+            self.blocked_dishes = list(data.get("blocked", []))
         restaurants = data["restaurants"] if name == "search_restaurants" else [
             {**data["restaurant"], "dishes": data["dishes"]}]
         filtered = []
@@ -155,10 +188,10 @@ class Turn:
             safe = []
             for dish in restaurant["dishes"]:
                 candidate = Candidate(**dish, restaurant_id=restaurant["id"], restaurant_name=restaurant["name"])
-                self.memory.candidates[candidate.id] = candidate
-                self.fresh_candidates.add(candidate.id)
                 reason = candidate_block(candidate, self.memory.limits, self.profile)
                 if reason is None:
+                    self.memory.candidates[candidate.id] = candidate
+                    self.fresh_candidates.add(candidate.id)
                     safe.append(dish)
                     result_ids.append(candidate.id)
                 elif name == "get_menu":
@@ -205,7 +238,7 @@ class Turn:
         old_qty = current.quantity if current else 0
         if current and change.mode == "add":
             return self.reject("add_to_cart", "ALREADY_IN_CART",
-                               f"{candidate.name} is already in your cart (x{current.quantity}). Make it {current.quantity + change.quantity}?")
+                               f"That dish is already in your cart (x{current.quantity}). Make it {current.quantity + change.quantity}?")
         quantity = old_qty + change.quantity if change.mode == "add" else change.quantity
         if not 1 <= quantity <= 20:
             return self.reject("add_to_cart", "INVALID_QUANTITY", "Quantity must be between 1 and 20.")
@@ -403,11 +436,11 @@ async def swap_milder(turn: Turn, pending: PendingConfirmation | None) -> bool:
     if pending:
         result = await turn.preview({})
         if result.ok:
-            turn.answer = f"I chose {chosen.name}, spice {chosen.spice_level}/5 instead of {old.spice_level}/5.\n" + turn.answer
+            turn.answer = "I swapped in a milder option. " + turn.answer
             return True
-        turn.answer = f"I swapped {old.name} for {chosen.name}. {result.data['message']}\n{item_text(turn.memory.cart)}"
+        turn.answer = f"I swapped the dish. {result.data['message']} {item_text(turn.memory.cart)}"
         return True
-    turn.answer = f"I swapped {old.name} for {chosen.name}, spice {chosen.spice_level}/5.\n{item_text(turn.memory.cart)}"
+    turn.answer = "I swapped in a milder option. " + item_text(turn.memory.cart)
     return True
 
 
@@ -415,6 +448,44 @@ def vague(text: str) -> bool:
     return bool(re.fullmatch(r"\s*(?:please\s+)?(?:i (?:want|need)\s+|(?:order|get me|recommend|suggest)\s+)?"
                              r"(?:something|anything|some food|food)(?:\s+(?:nice|good|tasty|delicious|to eat|please))*[.!?]*\s*",
                              text.casefold()))
+
+
+def dish_label(name: str) -> str:
+    return " ".join(re.sub(r"\s*\([^)]*\)\s*$", "", name).casefold().split())
+
+
+async def check_requested_menu(turn: Turn) -> bool:
+    """Resolve explicit restaurant orders before the model can suggest substitutions."""
+    match = re.fullmatch(r"\s*(?:please\s+)?(?:order|get me)\s+(.+?)\s+from\s+(.+?)[.!]?\s*",
+                         turn.text, re.IGNORECASE)
+    if not match or not (turn.profile.allergens or turn.memory.limits.allergens):
+        return False
+    requested, restaurant_name = match.groups()
+    search = await turn.call("search_restaurants", {"query": restaurant_name})
+    if not search.ok:
+        return False
+    restaurant = next((r for r in search.data["restaurants"]
+                       if r["name"].casefold() == restaurant_name.casefold()), None)
+    if restaurant is None:
+        return False
+    menu = await turn.call("get_menu", {"restaurant_id": restaurant["id"]})
+    if not menu.ok:
+        return False
+    turn.remember("get_menu", menu)
+    label = dish_label(requested)
+    safe_match = any(dish_label(d["name"]) == label for d in menu.data["dishes"]
+                     if d["id"] in turn.fresh_candidates)
+    blocked = [d for d in turn.blocked_dishes if dish_label(d["name"]) == label
+               and d["reason"] == "ALLERGEN_RESTRICTION"]
+    if not safe_match and blocked:
+        allergens = sorted(set(turn.profile.allergens) | set(turn.memory.limits.allergens))
+        if len(allergens) == 1:
+            allergen = allergens[0].replace("_", " ")
+            turn.answer = f"That dish contains {allergen}, which you avoid. Want a safe alternative?"
+        else:
+            turn.answer = "That dish conflicts with your allergy settings. Want a safe alternative?"
+        return True
+    return False
 
 
 async def prepare(state: GraphState) -> GraphState:
@@ -440,6 +511,8 @@ async def prepare(state: GraphState) -> GraphState:
     extract_limits(turn.text, turn.memory.limits)
     if turn.memory.limits.unknown_allergy:
         turn.answer = "Which allergen should I exclude? I can verify peanut, tree nut, dairy, gluten, soy, egg and shellfish."
+    elif await check_requested_menu(turn):
+        pass
     elif await edit_reference(turn, pending) or await swap_milder(turn, pending):
         pass
     elif vague(turn.text):
@@ -477,6 +550,28 @@ def text_content(message: AIMessage) -> str:
                      for block in message.content if isinstance(block, str) or block.get("type") == "text").strip()
 
 
+def malformed_reply(message: AIMessage) -> bool:
+    text = text_content(message)
+    reason = str(message.response_metadata.get("finish_reason", "")).lower()
+    return (not text or len(text) > 240 or len([line for line in text.splitlines() if line.strip()]) > 3
+            or any(marker in text for marker in ("�", "|", "```"))
+            or any(ord(char) < 32 and char not in "\n\t" for char in text)
+            or not re.search(r"[.!?।][\"'’”)]?$", text)
+            or reason in {"length", "max_tokens", "max_output_tokens"})
+
+
+def grounded_answer(turn: Turn) -> str:
+    """Model prose never reaches the user. Facts are rendered from verified tool data."""
+    if turn.last_action:
+        name, order = turn.last_action
+        return "Your order was cancelled." if name == "cancel_order" else f"Your order is {order['status'].lower()}."
+    if turn.safe_cards():
+        return "Here are safe options for you. Which would you like?"
+    if turn.no_match:
+        return "I couldn't find a safe match for that request. Would you like another option?"
+    return "I couldn't verify a response. Please try again."
+
+
 async def invoke_model(state: GraphState) -> GraphState:
     turn = state["turn"]
     if turn.calls >= MAX_TOOL_CALLS or turn.model_steps >= MAX_TOOL_CALLS:
@@ -486,15 +581,20 @@ async def invoke_model(state: GraphState) -> GraphState:
         if turn.bound_model is None:
             turn.bound_model = turn.model_factory().bind_tools(turn.tool_definitions)
             turn.messages = model_context(turn)
-        turn.model_steps += 1
-        message = await invoke_with_retry(turn.bound_model, turn.messages)
-        if message.usage_metadata:
-            for key in ("input_tokens", "output_tokens", "total_tokens"):
-                if key in message.usage_metadata:
-                    turn.usage[key] = turn.usage.get(key, 0) + message.usage_metadata[key]
+        while True:
+            turn.model_steps += 1
+            message = await invoke_with_retry(turn.bound_model, turn.messages)
+            if message.usage_metadata:
+                for key in ("input_tokens", "output_tokens", "total_tokens"):
+                    if key in message.usage_metadata:
+                        turn.usage[key] = turn.usage.get(key, 0) + message.usage_metadata[key]
+            if message.tool_calls or not malformed_reply(message) or turn.output_retried or turn.model_steps >= MAX_TOOL_CALLS:
+                break
+            turn.output_retried = True
+            turn.messages.extend([message, HumanMessage(content="Reply briefly in one short sentence without lists.")])
         turn.messages.append(message)
         if not message.tool_calls:
-            turn.answer = text_content(message) or "I couldn't complete the request. Your cart is still available."
+            turn.answer = grounded_answer(turn)
     except Exception as exc:
         logger.warning("Genie model failed: %s", type(exc).__name__)
         kind, _ = classify(exc)
@@ -517,8 +617,7 @@ def model_result(name: str, outcome: Outcome) -> str:
         data = {"restaurant": {k: data["restaurant"][k] for k in ("id", "name")},
                 "dishes": [{k: d[k] for k in ("id", "name", "price", "spice_level", "eta_minutes")}
                            for d in data["dishes"][:12]],
-                "blocked": [{k: d[k] for k in ("id", "name", "reason")}
-                            for d in data.get("blocked", [])[:8]]}
+                "blocked_count": len(data.get("blocked", []))}
     elif outcome.ok and "address" in data:
         data = {key: value for key, value in data.items() if key != "address"}
     return json.dumps(data)
