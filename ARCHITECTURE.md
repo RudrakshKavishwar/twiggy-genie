@@ -23,7 +23,7 @@ flowchart LR
     Seed[Dataset JSON] --> DB
 ```
 
-User records own profiles and hashed, expiring bearer tokens. Restaurants and dishes keep their original dataset identifiers. Carts belong to one authenticated user and contain items from one restaurant. Orders belong to a user and retain a snapshot of the delivery address, total and individual item prices. Confirmations belong to a user and store a hash of the exact cart snapshot and the preview's hard restrictions. Order events record placement and cancellation. Other simulator stages and the tracking timeline are derived from persisted timestamps. The policy intersects requested restrictions with the authenticated profile. Dataset descriptions are discarded during seeding.
+User records own profiles and hashed, expiring bearer tokens. Restaurants and dishes keep their original dataset identifiers. Each user has a cart record with items grouped by restaurant. The selected restaurant is the checkout target, and placing its order preserves the other groups. Orders belong to a user and retain a snapshot of the delivery address, total and individual item prices. Confirmations belong to a user and store a hash of the exact selected cart snapshot and the preview's hard restrictions. Order events record placement and cancellation. Other simulator stages and the tracking timeline are derived from persisted timestamps. The policy intersects requested restrictions with the authenticated profile. Dataset descriptions are discarded during seeding.
 
 ## Confirmation and concurrency
 

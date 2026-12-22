@@ -36,13 +36,15 @@ def catalog_dish(db: Session, dish_id: str) -> Dish:
 
 
 def cart_contents(db: Session, profile: Profile, cart: Cart | None,
-                  *, lock_catalog: bool = False) -> tuple[Restaurant | None, list[tuple[Dish, int]]]:
-    if cart is None or cart.restaurant_id is None:
+                  *, lock_catalog: bool = False, restaurant_id: str | None = None) -> tuple[Restaurant | None, list[tuple[Dish, int]]]:
+    selected = restaurant_id or (cart.restaurant_id if cart else None)
+    if cart is None or selected is None:
         return None, []
-    restaurant_query = select(Restaurant).where(Restaurant.id == cart.restaurant_id)
+    restaurant_query = select(Restaurant).where(Restaurant.id == selected)
     items_query = (select(Dish, CartItem.quantity).join(CartItem, Dish.id == CartItem.dish_id)
                    .join(Cart, Cart.id == CartItem.cart_id)
-                   .where(Cart.id == cart.id, Cart.user_id == profile.user_id).order_by(Dish.id))
+                   .where(Cart.id == cart.id, Cart.user_id == profile.user_id,
+                          Dish.restaurant_id == selected).order_by(Dish.id))
     if lock_catalog:
         restaurant_query = restaurant_query.with_for_update(read=True)
         items_query = items_query.with_for_update(read=True, of=Dish)
@@ -77,6 +79,29 @@ def view_cart(db: Session, profile: Profile) -> CartView:
     return summarize(profile, *cart_contents(db, profile, get_cart(db, profile)))
 
 
+def list_carts(db: Session, profile: Profile) -> list[CartView]:
+    cart = get_cart(db, profile)
+    if cart is None:
+        return []
+    ids = db.scalars(select(Dish.restaurant_id).join(CartItem, Dish.id == CartItem.dish_id)
+                     .where(CartItem.cart_id == cart.id).distinct()).all()
+    ordered = ([cart.restaurant_id] if cart.restaurant_id in ids else []) + sorted(
+        restaurant_id for restaurant_id in ids if restaurant_id != cart.restaurant_id)
+    return [summarize(profile, *cart_contents(db, profile, cart, restaurant_id=restaurant_id))
+            for restaurant_id in ordered]
+
+
+def select_cart(db: Session, profile: Profile, restaurant_id: str) -> CartView:
+    lock_profile(db, profile)
+    cart = get_cart(db, profile)
+    restaurant, items = cart_contents(db, profile, cart, restaurant_id=restaurant_id)
+    if not items:
+        fail("CART_NOT_FOUND", "No cart for that restaurant.", "Choose a restaurant with items.", 404)
+    cart.restaurant_id = restaurant_id
+    invalidate_confirmations(db, profile.user_id)
+    return summarize(profile, restaurant, items)
+
+
 def change_cart(db: Session, profile: Profile, change: CartChange) -> CartView:
     check_quantity(change.quantity, allow_zero=change.mode == "set")
     lock_profile(db, profile)
@@ -86,13 +111,23 @@ def change_cart(db: Session, profile: Profile, change: CartChange) -> CartView:
 
     # Removing items is always allowed, including after stricter profile changes.
     if change.quantity == 0:
+        if cart and change.dish_id not in existing:
+            other = db.get(CartItem, (cart.id, change.dish_id))
+            if other:
+                db.delete(other)
+                invalidate_confirmations(db, profile.user_id)
+                db.flush()
+                return view_cart(db, profile)
         if change.dish_id not in existing:
             return summarize(profile, restaurant, items)
         db.delete(db.get(CartItem, (cart.id, change.dish_id)))
         del existing[change.dish_id]
         if not existing:
-            cart.restaurant_id = None
-            restaurant = None
+            db.flush()
+            remaining = list_carts(db, profile)
+            cart.restaurant_id = remaining[0].restaurant_id if remaining else None
+            invalidate_confirmations(db, profile.user_id)
+            return remaining[0] if remaining else summarize(profile, None, [])
         invalidate_confirmations(db, profile.user_id)
         return summarize(profile, restaurant, list(existing.values()))
 
@@ -102,12 +137,10 @@ def change_cart(db: Session, profile: Profile, change: CartChange) -> CartView:
         fail("RESTAURANT_NOT_FOUND", "Restaurant no longer exists.", "Choose another restaurant.", 404)
     require_safe_dish(profile, target, dish)
 
-    replacing = bool(items and restaurant.id != target.id)
-    if replacing:
-        if not change.replace_cart:
-            fail("REPLACE_CART_REQUIRED", "Cart already contains dishes from another restaurant.",
-                 "Explicitly approve replacing the cart.", 409)
-        existing.clear()
+    switching = bool(cart and cart.restaurant_id != target.id)
+    _, target_items = cart_contents(db, profile, cart, lock_catalog=True, restaurant_id=target.id)
+    existing = {item.id: (item, quantity) for item, quantity in target_items}
+    replacing = switching and change.replace_cart
 
     previous = existing.get(dish.id)
     quantity = change.quantity + previous[1] if previous and change.mode == "add" else change.quantity
@@ -127,7 +160,7 @@ def change_cart(db: Session, profile: Profile, change: CartChange) -> CartView:
         db.add(CartItem(cart_id=cart.id, dish_id=dish.id, quantity=quantity))
     else:
         db.get(CartItem, (cart.id, dish.id)).quantity = quantity
-    if previous is None or previous[1] != quantity or replacing:
+    if previous is None or previous[1] != quantity or switching:
         invalidate_confirmations(db, profile.user_id)
     return summarize(profile, target, list(existing.values()))
 
@@ -191,7 +224,9 @@ def place_order(db: Session, profile: Profile, request: PlaceInput) -> OrderView
     for item in summary.items:
         db.add(OrderItem(order_id=order.id, dish_id=item.dish_id, quantity=item.quantity, price=item.price))
         db.delete(db.get(CartItem, (cart.id, item.dish_id)))
-    cart.restaurant_id = None
+    db.flush()
+    remaining = list_carts(db, profile)
+    cart.restaurant_id = remaining[0].restaurant_id if remaining else None
     db.add(OrderEvent(order_id=order.id, status="PLACED", timestamp=timestamp))
     invalidate_confirmations(db, profile.user_id)
     db.flush()

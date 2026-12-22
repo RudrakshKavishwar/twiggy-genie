@@ -2,7 +2,7 @@ export type Profile = {
   city: string; lat: number; lng: number; diet: string; allergens: string[]; budget: number;
 };
 export type Cart = {
-  restaurant_name: string | null; items: { dish_id: string; name: string; quantity: number;
+  restaurant_id: string | null; restaurant_name: string | null; items: { dish_id: string; name: string; quantity: number;
   price: number; subtotal: number; spice_level: number; blocked_reason: string | null }[];
   total: number; eta_minutes: number | null; warning: string | null;
 };

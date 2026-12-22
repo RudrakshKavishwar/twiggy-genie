@@ -38,6 +38,8 @@ Open http://127.0.0.1:8000/docs in your browser. Ctrl+C stops the server. If pyt
 | GET | /api/restaurants/search | Find matching safe dishes and restaurants |
 | GET | /api/restaurants/{restaurant_id}/menu | See safe and blocked dishes |
 | GET | /api/cart | Read your current cart |
+| GET | /api/carts | List your restaurant carts |
+| POST | /api/carts/{restaurant_id}/select | Select a restaurant cart for checkout |
 | POST | /api/cart/items | Add, set or remove a dish by ID |
 | POST | /api/orders/preview | Validate the cart and obtain a confirmation |
 | POST | /api/orders/place | Place the previewed order with confirmation |
@@ -72,7 +74,7 @@ Search supports query, cuisine, diet, veg, max_price, min_rating (restaurant rat
 
 ## Cart and order requests
 
-Cart mutation accepts dish_id, quantity, mode (add or set), and replace_cart (boolean). Set quantity to zero to remove a dish. A different restaurant requires explicit replacement. Profile restrictions are checked again when adding and previewing. Existing items can be removed after a profile change.
+Cart mutation accepts dish_id, quantity, mode (add or set), and replace_cart (boolean). Set quantity to zero to remove a dish. Adding from another restaurant selects its cart and preserves the other restaurant carts. Use the cart selector to switch, then preview and confirm each restaurant order separately. Explicit replace_cart still clears the previously selected restaurant cart. Profile restrictions are checked again when adding and previewing. Existing items can be removed after a profile change.
 
 Preview accepts optional max_total, max_eta_minutes and exclude_allergens. Limits apply to the whole cart. The profile budget remains a soft default. Successful preview returns the exact items, total, ETA, address, confirmation ID, expiry, and whether the order requires high-value confirmation. A preview expires after five minutes.
 

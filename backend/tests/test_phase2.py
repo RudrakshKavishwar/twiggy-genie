@@ -100,13 +100,21 @@ def test_cart_quantity_replacement_and_isolation(database):
     assert add(client, first, dish, quantity=20).status_code == 200
     error(add(client, first, dish), "INVALID_QUANTITY")
     error(add(client, first, dish, quantity=0), "INVALID_QUANTITY")
-    error(add(client, first, other), "REPLACE_CART_REQUIRED")
-    assert client.get(CART, headers=first).json()["total"] == 20 * dish.price
+    assert add(client, first, other).status_code == 200
+    carts = client.get("/api/carts", headers=first).json()
+    assert {c["restaurant_id"] for c in carts} == {dish.restaurant_id, other.restaurant_id}
+    assert client.get("/api/carts", headers=second).json() == []
     assert client.get(CART, headers=second).json()["items"] == []
-    assert add(client, first, other, replace_cart=True).status_code == 200
+    confirmation = client.post(PREVIEW, headers=first, json={}).json()["confirmation_id"]
+    assert client.post(PLACE, headers=first, json={"confirmation_id": confirmation}).status_code == 200
+    assert client.get(CART, headers=first).json()["total"] == 20 * dish.price
+    assert client.post(f"/api/carts/{dish.restaurant_id}/select", headers=first).status_code == 200
+    assert add(client, first, other).status_code == 200
     cart = client.get(CART, headers=first).json()
     assert len(cart["items"]) == 1 and cart["items"][0]["dish_id"] == other.id
     assert add(client, first, other, quantity=0, mode="set").status_code == 200
+    assert client.get(CART, headers=first).json()["total"] == 20 * dish.price
+    assert add(client, first, dish, quantity=0, mode="set").status_code == 200
     assert client.get(CART, headers=first).json()["total"] == 0
     error(client.post(PREVIEW, headers=first, json={}), "EMPTY_CART")
 

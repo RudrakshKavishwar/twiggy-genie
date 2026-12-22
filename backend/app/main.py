@@ -160,6 +160,16 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None) -> 
     def view_cart(current: Profile = Depends(current_profile), db: Session = Depends(session)):
         return commerce.view_cart(db, current)
 
+    @app.get("/api/carts", response_model=list[CartView])
+    def list_carts(current: Profile = Depends(current_profile), db: Session = Depends(session)):
+        return commerce.list_carts(db, current)
+
+    @app.post("/api/carts/{restaurant_id}/select", response_model=CartView)
+    def select_cart(restaurant_id: str, current: Profile = Depends(current_profile), db: Session = Depends(session)):
+        result = commerce.select_cart(db, current, restaurant_id)
+        db.commit()
+        return result
+
     @app.post("/api/cart/items", response_model=CartView)
     def change_cart(body: CartChange, current: Profile = Depends(current_profile), db: Session = Depends(session)):
         result = commerce.change_cart(db, current, body)

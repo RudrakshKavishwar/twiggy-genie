@@ -45,7 +45,7 @@ Used by search, menu, add_to_cart, preview_order and place_order.
 - Diet: veg -> veg only; jain -> veg AND jain_friendly; eggetarian -> veg, egg; nonveg -> all.
 - Any dish containing a user allergen is rejected. Chat-stated restrictions can only tighten the profile, never loosen it.
 - Only restaurants in the user's city. `is_open: false` never takes orders. Enforce `open_hours` in Asia/Kolkata behind `ENFORCE_OPEN_HOURS` (default false; document it).
-- One restaurant per cart. Another restaurant requires explicit `replace_cart=true`. Quantity is bounded (1-20).
+- Users may keep a cart for each restaurant. Adding from another restaurant selects its cart and preserves the others. Preview and place each restaurant order separately. Quantity is bounded (1-20).
 - Total = sum(price x qty). No fees or taxes (document this assumption).
 - Explicit limit from the user ("under 300") is a hard cap on the total. Profile budget is a soft default: filter by it and warn.
 - Total above 2000 needs a second explicit confirmation.

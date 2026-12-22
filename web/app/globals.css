@@ -83,6 +83,10 @@ button:focus-visible,input:focus-visible,select:focus-visible { outline:3px soli
   letter-spacing:-.055em;
 }
 .brand,.welcome-logo { font-weight:800; }
+.cart-switcher { display:grid; gap:6px; margin:16px 0; padding:12px; background:#faf5fb; border:1px solid var(--line); border-radius:12px; }
+.cart-switcher label { display:grid; gap:6px; color:var(--plum); font-size:12px; font-weight:700; }
+.cart-switcher select { width:100%; min-height:38px; padding:7px; border:1px solid var(--line); border-radius:8px; background:white; color:var(--plum); }
+.cart-switcher small { color:var(--muted); font-size:11px; }
 
 .checkout-confirm {
   margin-top:24px;
