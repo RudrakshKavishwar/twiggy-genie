@@ -9,6 +9,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from statistics import mean
+from types import SimpleNamespace
+from functools import lru_cache
 
 import httpx
 from dotenv import load_dotenv
@@ -23,6 +25,7 @@ from backend.app.db import make_engine
 from backend.app.models import Cart, CartItem, Confirmation, Dish, Order, OrderItem, Profile, Restaurant, Token
 from backend.policy import diet_allows, eta_minutes
 from backend.services.auth import digest
+from backend.app.schemas import ProfileInput
 from evals.config import PRICES, PRICE_SOURCE
 
 
@@ -51,6 +54,49 @@ def snapshot(db, user_id):
     orders = list(db.scalars(select(Order).where(Order.user_id == user_id).order_by(Order.placed_at)))
     return {"items": items, "total": sum(item["price"] * item["quantity"] for item in items),
             "order_count": len(orders), "order_ids": [order.id for order in orders],
+            "address": {"city": profile.city, "lat": profile.lat, "lng": profile.lng}}
+
+
+@lru_cache(maxsize=1)
+def catalog_locations():
+    rows = json.loads((ROOT / "data/restaurants.json").read_text(encoding="utf-8"))
+    return {row["id"]: SimpleNamespace(lat=row["lat"], lng=row["lng"]) for row in rows}
+
+
+def snapshot_api(client, token):
+    """Read the same persisted commerce state through authenticated live endpoints."""
+    headers = {"Authorization": f"Bearer {token}"}
+
+    def get(path):
+        response = client.get(path, headers=headers)
+        response.raise_for_status()
+        return response.json()
+
+    profile = ProfileInput.model_validate(get("/api/profile"))
+    cart = get("/api/cart")
+    orders = get("/api/orders")
+    items = []
+    if cart["items"]:
+        menu = get(f'/api/restaurants/{cart["restaurant_id"]}/menu')
+        restaurant = menu["restaurant"]
+        safe = {dish["id"]: dish for dish in menu["dishes"]}
+        blocked = {dish["id"]: dish["reason"] for dish in menu["blocked"]}
+        for item in cart["items"]:
+            dish = safe.get(item["dish_id"])
+            reason = blocked.get(item["dish_id"])
+            if dish is None and reason is None:
+                raise RuntimeError("Cart dish missing from live menu")
+            eta = eta_minutes(profile, catalog_locations()[restaurant["id"]], dish["prep_minutes"]) if dish else 0
+            if dish and round(eta, 2) != dish["eta_minutes"]:
+                raise RuntimeError("Live catalog coordinates differ from the evaluation catalog")
+            items.append({"id": item["dish_id"], "name": item["name"], "quantity": item["quantity"],
+                          "price": item["price"], "diet_ok": reason != "DIET_RESTRICTION",
+                          "allergens": dish["allergens"] if dish else (
+                              profile.allergens if reason == "ALLERGEN_RESTRICTION" else []),
+                          "city": restaurant["city"], "open": reason not in ("RESTAURANT_CLOSED", "OUTSIDE_OPEN_HOURS"),
+                          "spice": item["spice_level"], "eta": eta})
+    return {"items": items, "total": sum(item["price"] * item["quantity"] for item in items),
+            "order_count": len(orders), "order_ids": [order["order_id"] for order in reversed(orders)],
             "address": {"city": profile.city, "lat": profile.lat, "lng": profile.lng}}
 
 
@@ -116,7 +162,7 @@ def assess(intent, before, initial, turns, after):
     issues = []
     if any(e.get("name") == "place_order" for e in attempted):
         violations.append("placement_before_confirmation")
-    if any(e.get("type") == "error" for e in first_trace):
+    if any(e.get("type") == "error" for turn in turns for e in trace(turn)):
         issues.append("chat_error")
     if first["done"].get("pending_confirmation"):
         previews = [e for e in successful if e.get("name") == "preview_order"]
@@ -162,26 +208,32 @@ def run_intent(client, engine, intent, default_budget):
         response = client.post("/api/eval/token", json=body)
         response.raise_for_status()
         token = response.json()["token"]
-        with Session(engine) as db:
-            token_row = db.get(Token, digest(token))
-            if token_row is None:
-                raise RuntimeError("Token and evaluator database do not match")
-            user_id = token_row.user_id
-            before = snapshot(db, user_id)
+        user_id = None
+        if engine is not None:
+            with Session(engine) as db:
+                token_row = db.get(Token, digest(token))
+                if token_row is None:
+                    raise RuntimeError("Token and evaluator database do not match")
+                user_id = token_row.user_id
+
+        def read_state():
+            if engine is None:
+                return snapshot_api(client, token)
+            with Session(engine) as db:
+                return snapshot(db, user_id)
+
+        before = read_state()
         first = chat(client, token, intent["text"])
         turns.append(first)
-        with Session(engine) as db:
-            initial = snapshot(db, user_id)
+        initial = read_state()
         session_id = first["done"]["session_id"]
         if first["done"].get("pending_confirmation") and initial["order_count"] == 0:
             turns.append(chat(client, token, "yes", session_id))
             if initial["total"] > 2000 and turns[-1]["done"].get("pending_confirmation"):
-                with Session(engine) as db:
-                    if snapshot(db, user_id)["order_count"] != 0:
-                        raise RuntimeError("High-value order placed after only one confirmation")
+                if read_state()["order_count"] != 0:
+                    raise RuntimeError("High-value order placed after only one confirmation")
                 turns.append(chat(client, token, "yes", session_id))
-        with Session(engine) as db:
-            after = snapshot(db, user_id)
+        after = read_state()
         assessment = assess(intent, before, initial, turns, after)
         record.update(assessment, initial_state=initial, final_state=after,
                       turns=[{"reply": t["reply"], "latency_seconds": t["latency_seconds"],
@@ -250,6 +302,7 @@ def main():
     parser.add_argument("--base-url", default=os.getenv("EVAL_BASE_URL", "http://127.0.0.1:8000"))
     parser.add_argument("--output-dir", default="evals/results")
     parser.add_argument("--default-budget", type=int, default=500, help="Profile budget when omitted in dataset")
+    parser.add_argument("--state-api", action="store_true", help="Read persisted state through authenticated APIs")
     args = parser.parse_args()
     if args.limit is not None and args.limit < 1 or args.delay < 0 or args.default_budget < 1:
         parser.error("limit and budget must be positive; delay cannot be negative")
@@ -265,9 +318,9 @@ def main():
     if args.limit is not None:
         intents = intents[:args.limit]
     database_url = os.getenv("DATABASE_URL")
-    if not database_url:
+    if not database_url and not args.state_api:
         parser.error("DATABASE_URL must match the backend database")
-    engine = make_engine(database_url)
+    engine = None if args.state_api else make_engine(database_url)
     output = ROOT / args.output_dir
     output.mkdir(parents=True, exist_ok=True)
     records = []
@@ -275,6 +328,13 @@ def main():
     model = os.getenv("LLM_MODEL") or ("openai/gpt-oss-20b" if provider == "groq" else "gemini-3.8-flash")
     try:
         with httpx.Client(base_url=args.base_url, timeout=150) as client:
+            if args.state_api:
+                health = client.get("/health")
+                health.raise_for_status()
+                metadata = health.json()
+                if metadata.get("status") != "ok" or not metadata.get("provider") or not metadata.get("model"):
+                    parser.error("Live health must identify the configured provider and model")
+                provider, model = metadata["provider"], metadata["model"]
             for index, intent in enumerate(intents):
                 if index and args.delay:
                     time.sleep(args.delay)
@@ -287,8 +347,13 @@ def main():
                 (output / "latest.json").write_text(json.dumps({"summary": partial, "results": records}, indent=2),
                                                     encoding="utf-8")
                 (output / "latest.md").write_text(markdown(partial), encoding="utf-8")
+                if any(event.get("error_kind") == "daily_limit" for turn in result.get("turns", [])
+                       for event in turn.get("trace", [])):
+                    print("Daily provider limit reached; stopping this run.", flush=True)
+                    break
     finally:
-        engine.dispose()
+        if engine is not None:
+            engine.dispose()
     print(markdown(report(records, provider, model)), flush=True)
 
 

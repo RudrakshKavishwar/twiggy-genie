@@ -510,3 +510,20 @@ def test_order_events_stream_is_scoped_and_pushes_changes(live_chat):
         assert cancelled.status_code == 200
         updates = [json.loads(line[5:]) for line in lines if line.startswith("data:")]
         assert updates[-1]["status"] == "CANCELLED"
+
+
+def test_evaluator_api_snapshot_matches_database(live_chat):
+    from evals.run import snapshot, snapshot_api
+
+    base, engine = live_chat
+    token = identity(base)
+    search = httpx.get(base + "/api/restaurants/search", headers=headers(token)).json()
+    dish = next(d for r in search["restaurants"] for d in r["dishes"])
+    httpx.post(base + "/api/cart/items", headers=headers(token),
+               json={"dish_id": dish["id"], "quantity": 2}).raise_for_status()
+    with Session(engine) as db:
+        user_id = db.get(Token, digest(token)).user_id
+        expected = snapshot(db, user_id)
+    with httpx.Client(base_url=base) as client:
+        actual = snapshot_api(client, token)
+    assert actual == expected

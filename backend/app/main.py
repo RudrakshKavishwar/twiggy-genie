@@ -1,6 +1,7 @@
 import os
 import asyncio
 import json
+import re
 import time
 from contextlib import asynccontextmanager
 from typing import Annotated
@@ -56,7 +57,12 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None, ser
     def health():
         with database.connect() as connection:
             connection.execute(text("SELECT 1"))
-        return {"status": "ok"}
+        provider = os.getenv("LLM_PROVIDER", "groq").strip().lower()
+        defaults = {"groq": "openai/gpt-oss-20b", "gemini": "gemini-3.8-flash",
+                    "google": "gemini-3.8-flash", "openrouter": "nvidia/nemotron-3.5-lightning:free"}
+        model = os.getenv("LLM_MODEL", "").strip() or defaults.get(provider, "")
+        return {"status": "ok", "provider": provider if provider in defaults else "unknown",
+                "model": model if re.fullmatch(r"[a-zA-Z0-9_./:-]{1,100}", model) else "unknown"}
 
     @app.exception_handler(HTTPException)
     async def handle_error(_request, exc):
