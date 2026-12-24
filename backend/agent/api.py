@@ -4,6 +4,7 @@ import json
 import logging
 import os
 from typing import Callable
+from urllib.parse import urlsplit
 
 import anyio
 import httpx
@@ -21,7 +22,7 @@ from backend.agent.graph import MODEL_TOOLS, Turn, graph
 from backend.agent.llm import ToolModel, create_model
 from backend.agent.memory import ChatStore
 from backend.app.errors import fail
-from backend.app.schemas import Input, ProfileInput
+from backend.app.schemas import Input, OrderView, ProfileInput
 from backend.services.auth import authenticate
 
 logger = logging.getLogger(__name__)
@@ -85,7 +86,14 @@ def chat_router(database: Engine, model_factory: Callable[[], ToolModel] = creat
                                     ]
                                     if {tool["function"]["name"] for tool in definitions} != MODEL_TOOLS:
                                         raise RuntimeError("MCP catalog is incomplete")
-                                    turn = Turn(client, definitions, model_factory, profile, memory, body.message.strip())
+                                    async def recent_orders() -> list[OrderView]:
+                                        origin = urlsplit(url)
+                                        response = await http.get(f"{origin.scheme}://{origin.netloc}/api/orders")
+                                        response.raise_for_status()
+                                        return [OrderView.model_validate(row) for row in response.json()]
+
+                                    turn = Turn(client, definitions, model_factory, profile, memory,
+                                                body.message.strip(), recent_orders=recent_orders)
                                     async for event in graph.astream({"turn": turn}, stream_mode="custom",
                                                                      config={"recursion_limit": 24}):
                                         yield sse(event)

@@ -5,7 +5,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Callable, TypedDict
+from typing import Awaitable, Callable, TypedDict
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from langgraph.config import get_stream_writer
@@ -18,7 +18,7 @@ from backend.agent.llm import BoundModel, ToolModel
 from backend.agent.memory import Memory, PendingConfirmation
 from backend.agent.retry import classify, invoke_with_retry
 from backend.mcp.tools import ToolError
-from backend.app.schemas import CartChange, CartView, PreviewInput, PreviewResponse, ProfileInput, SearchFilters
+from backend.app.schemas import CartChange, CartView, OrderView, PreviewInput, PreviewResponse, ProfileInput, SearchFilters
 
 logger = logging.getLogger(__name__)
 MAX_TOOL_CALLS = 8
@@ -84,6 +84,7 @@ class Turn:
     profile: ProfileInput
     memory: Memory
     text: str
+    recent_orders: Callable[[], Awaitable[list[OrderView]]] | None = None
     calls: int = 0
     model_steps: int = 0
     usage: dict[str, int] = field(default_factory=dict)
@@ -504,6 +505,56 @@ async def check_requested_menu(turn: Turn) -> bool:
     return False
 
 
+async def usual_recommendations(turn: Turn) -> bool:
+    """Rank recent purchases, then revalidate against today's menus and restrictions."""
+    if not re.search(r"\b(?:my usual|my regular|usual orders?|order again)\b", turn.text, re.IGNORECASE):
+        return False
+    if turn.recent_orders is None:
+        turn.answer = "I couldn’t check your order history. Please try again."
+        return True
+    try:
+        orders = await turn.recent_orders()
+    except Exception as exc:
+        logger.warning("Order history unavailable: %s", type(exc).__name__)
+        turn.answer = "I couldn’t check your order history. Please try again."
+        return True
+    counts: dict[str, int] = {}
+    restaurants: dict[str, str] = {}
+    for order in orders:
+        if order.status == "CANCELLED":
+            continue
+        for item in order.items:
+            counts[item.dish_id] = counts.get(item.dish_id, 0) + 1
+            restaurants[item.dish_id] = order.restaurant_id
+    ranked = sorted(counts, key=lambda dish_id: -counts[dish_id])
+    verified: set[str] = set()
+    for restaurant_id in dict.fromkeys(restaurants[dish_id] for dish_id in ranked):
+        if turn.calls >= MAX_TOOL_CALLS:
+            break
+        menu = await turn.call("get_menu", {"restaurant_id": restaurant_id})
+        if menu.ok:
+            turn.remember("get_menu", menu)
+            verified.update(d["id"] for d in menu.data["dishes"])
+    choices = [dish_id for dish_id in ranked if dish_id in verified
+               and dish_id in turn.fresh_candidates
+               and turn.memory.candidates[dish_id].price <=
+               (turn.memory.limits.max_total or turn.profile.budget)]
+    turn.memory.last_results = choices[:3]
+    if not choices:
+        turn.answer = "I found no past dishes that currently fit your preferences. Want to explore safe options?"
+    elif re.search(r"\border\b", turn.text, re.IGNORECASE):
+        result = await turn.change({"dish_id": choices[0], "quantity": 1})
+        if result.ok:
+            preview = await turn.preview({})
+            if not preview.ok:
+                turn.answer = preview.data["message"]
+        else:
+            turn.answer = result.data["message"]
+    else:
+        turn.answer = "Here are your most frequent safe picks. Which would you like?"
+    return True
+
+
 async def prepare(state: GraphState) -> GraphState:
     turn = state["turn"]
     pending = turn.memory.pending_confirmation
@@ -529,6 +580,8 @@ async def prepare(state: GraphState) -> GraphState:
         turn.answer = "Which allergen should I exclude? I can verify peanut, tree nut, dairy, gluten, soy, egg and shellfish."
     elif refusal := restriction_override(turn):
         turn.answer = refusal
+    elif await usual_recommendations(turn):
+        pass
     elif await check_requested_menu(turn):
         pass
     elif await edit_reference(turn, pending) or await swap_milder(turn, pending):

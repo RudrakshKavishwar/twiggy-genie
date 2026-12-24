@@ -264,3 +264,9 @@ The final measured run used Groq `openai/gpt-oss-20b` and a five-second delay. I
 | Estimated developer-price cost | $0.011939 |
 
 The prior JSON contains 17 generic `MODEL_UNAVAILABLE` events. Its type breakdown is: per-minute **unverifiable**, daily **unverifiable**, other **unverifiable**, and unclassified **17**. The exception type and headers were not saved, so those cases cannot be assigned retrospectively. The new run of previously errored IDs reached intent 7 and classified its 429 as `daily_limit`; the batch was stopped. This is not a new 40-intent score. Once the quota resets, run those IDs with `--ids 7,9,16,22,23,27,28,29,30,31,33,34,35,36,37,38,40`, then run all 40 in a fresh directory. Do not combine results from separate runs. The zero violation count above covers the prior evaluator checks; it is not proof that every natural-language answer was correct. The cost uses the developer price table and is not a bill.
+### Your usual
+
+Ask Genie “What’s my usual?” to see up to three frequently ordered dishes from your last ten orders.
+Cancelled orders are excluded. Genie checks current menus, city, diet, allergens and session limits before
+showing cards. “Order my usual” selects the highest-ranked safe dish and requests the normal preview and
+confirmation. With no eligible history, Genie asks whether to explore other options.

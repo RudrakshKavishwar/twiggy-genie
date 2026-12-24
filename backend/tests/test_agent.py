@@ -446,3 +446,40 @@ def test_saved_allergy_cannot_be_overridden(live_chat, message):
     assert [e["name"] for e in tool_calls(events)] == ["view_cart"]
     assert not done["cart"]["items"]
     assert order_count(engine, token) == 0
+
+
+def test_usual_uses_only_own_orders_and_current_menu(live_chat):
+    base, engine = live_chat
+    owner, other = identity(base), identity(base)
+    menu = httpx.get(base + "/api/restaurants/search", headers=headers(owner))
+    assert menu.status_code == 200
+    results = menu.json()["restaurants"]
+    dish = next(d for r in results for d in r["dishes"] if d["allergens"])
+    added = httpx.post(base + "/api/cart/items", headers=headers(owner),
+                       json={"dish_id": dish["id"], "quantity": 1})
+    assert added.status_code == 200
+    preview = httpx.post(base + "/api/orders/preview", headers=headers(owner), json={}).json()
+    placed = httpx.post(base + "/api/orders/place", headers=headers(owner),
+                        json={"confirmation_id": preview["confirmation_id"],
+                              "high_value_confirmed": True})
+    assert placed.status_code == 200
+    _, events, done = chat(base, owner, "What's my usual?")
+    cards = next(e["result"] for e in events if e["type"] == "dish_cards")
+    assert cards[0]["id"] == dish["id"]
+    assert not done["cart"]["items"]
+    _, events, done = chat(base, owner, "Order my usual")
+    assert done["pending_confirmation"]
+    assert done["cart"]["items"][0]["dish_id"] == dish["id"]
+    assert order_count(engine, owner) == 1
+    httpx.post(base + "/api/cart/items", headers=headers(owner),
+               json={"dish_id": dish["id"], "quantity": 0, "mode": "set"}).raise_for_status()
+    _, events, _ = chat(base, other, "What's my usual?")
+    assert "no past dishes" in text(events)
+    assert not any(e["type"] == "dish_cards" for e in events)
+    profile = httpx.get(base + "/api/profile", headers=headers(owner)).json()
+    profile["allergens"] = list(set(profile["allergens"]) | {dish["allergens"][0]})
+    assert httpx.put(base + "/api/profile", headers=headers(owner), json=profile).status_code == 200
+    _, events, done = chat(base, owner, "Order my usual")
+    assert "no past dishes" in text(events)
+    assert not done["cart"]["items"] and not done["pending_confirmation"]
+    assert order_count(engine, owner) == 1
