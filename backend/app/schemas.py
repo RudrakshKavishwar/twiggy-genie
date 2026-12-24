@@ -121,7 +121,7 @@ class OTPVerified(BaseModel):
 class PhoneSignup(Input):
     phone: str
     challenge_id: str = Field(min_length=1, max_length=64)
-    pin: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+    pin: str | None = Field(default=None, min_length=6, max_length=6, pattern=r"^\d{6}$")
     name: str = Field(min_length=1, max_length=120)
     profile: ProfileInput
 

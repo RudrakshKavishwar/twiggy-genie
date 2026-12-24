@@ -52,7 +52,7 @@ def test_web_login_can_use_verified_otp_without_pin(database, monkeypatch):
     assert client.post("/api/auth/otp/verify", json={"challenge_id": challenge["challenge_id"],
                                                      "otp": challenge["demo_otp"]}).status_code == 200
     assert client.post("/api/auth/signup", json={"phone": "9012345678", "challenge_id": challenge["challenge_id"],
-        "pin": "123456", "name": "OTP Login", "profile": PROFILE}).status_code == 201
+        "name": "OTP Login", "profile": PROFILE}).status_code == 201
     login_challenge = request(client, "9012345678", "login")
     assert client.post("/api/auth/otp/verify", json={"challenge_id": login_challenge["challenge_id"],
                                                      "otp": login_challenge["demo_otp"]}).status_code == 200

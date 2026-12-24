@@ -49,11 +49,77 @@ function AddressStep({ profile, setProfile, locate, locating }: { profile: Profi
 function Welcome({ onStart }: { onStart: (signup: boolean) => void }) { return <main className="welcome-screen"><div className="welcome-glow glow-one"/><div className="welcome-glow glow-two"/><header className="welcome-logo"><span><Sparkles size={20}/></span> twiggy<strong>genie</strong></header><div className="welcome-art"><div className="plate"><span>✦</span><Utensils size={42}/></div></div><section className="welcome-copy"><p className="section-eyebrow light">YOUR FOOD COMPANION</p><h1>Good food.<br/><em>Great mood.</em></h1><p>Tell Genie what you&apos;re craving. We&apos;ll find a delicious, safe match in your city.</p><div className="welcome-actions"><button className="button orange" onClick={() => onStart(true)}>Sign up <ArrowRight size={17}/></button><button className="button ghost" onClick={() => onStart(false)}>Log in <ArrowRight size={17}/></button></div><small className="demo-note">Phone number sign-in · Secure OTP · Your preferences, always respected</small></section></main>; }
 
 function Auth({ signup, onAuth, onBack }: { signup: boolean; onAuth: (token: string) => void; onBack: () => void }) {
-  const total = signup ? 6 : 2; const [step, setStep] = useState(1); const [phone, setPhone] = useState(""); const [otp, setOtp] = useState(""); const [challengeId, setChallengeId] = useState(""); const [demoOtp, setDemoOtp] = useState(""); const [pin, setPin] = useState(""); const [name, setName] = useState(""); const [profile, setProfile] = useState<Profile>(blank); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [locating, setLocating] = useState(false);
+  const total = signup ? 5 : 2;
+  const [step, setStep] = useState(1);
+  const [phone, setPhone] = useState("");
+  const [otp, setOtp] = useState("");
+  const [challengeId, setChallengeId] = useState("");
+  const [demoOtp, setDemoOtp] = useState("");
+  const [name, setName] = useState("");
+  const [profile, setProfile] = useState<Profile>(blank);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [locating, setLocating] = useState(false);
   function locate() { locateAddress(profile, setProfile, setError, setLocating); }
-  async function next(event: React.FormEvent) { event.preventDefault(); setBusy(true); setError(""); try { if (step === 1) { const d = await request<{ challenge_id: string; demo_otp?: string }>("/auth/otp/request", undefined, { method: "POST", body: JSON.stringify({ phone, purpose: signup ? "signup" : "login" }) }); setChallengeId(d.challenge_id); setDemoOtp(d.demo_otp || ""); setStep(2); return; } if (step === 2) { await request("/auth/otp/verify", undefined, { method: "POST", body: JSON.stringify({ challenge_id: challengeId, otp }) }); if (!signup) { const d = await request<{ token: string }>("/auth/login/otp", undefined, { method: "POST", body: JSON.stringify({ phone, challenge_id: challengeId }) }); onAuth(d.token); return; } setStep(3); return; } if (signup && step === 3) { setStep(4); return; } if (signup && step === 4) { setStep(5); return; } if (signup && step === 5) { setStep(6); return; } const d = await request<{ token: string }>("/auth/signup", undefined, { method: "POST", body: JSON.stringify({ phone, challenge_id: challengeId, pin, name, profile }) }); onAuth(d.token); } catch (e) { setError(e instanceof Error ? e.message : "We couldn’t continue."); } finally { setBusy(false); } }
-  const title = step === 1 ? "Your number, please." : step === 2 ? "Check your messages." : !signup ? "Enter your PIN." : step === 3 ? "Make it personal." : step === 4 ? "What should we call you?" : step === 5 ? "Set your food rules." : "One last detail.";
-  return <main className="auth-screen"><header className="auth-top"><button className="back-button" onClick={step === 1 ? onBack : () => setStep(step - 1)}><ArrowLeft size={18}/> Back</button><span className="welcome-logo dark"><Sparkles size={16}/> twiggy<strong>genie</strong></span></header><section className="auth-panel"><Progress step={step} total={total}/><div className="auth-heading"><span className="step-kicker">{signup ? "LET’S SET UP YOUR TABLE" : "WELCOME BACK"}</span><h1>{title}</h1><p>{step === 1 ? "We’ll send a one-time code to verify it’s you." : step === 2 ? "Enter the six-digit code to keep going." : !signup ? "Your PIN stays private and locks after five wrong tries." : step === 3 ? "Choose a six-digit PIN for quick, safe sign-in." : step === 4 ? "A name makes every chat feel a little warmer." : step === 5 ? "Genie will never loosen these restrictions." : "We’ll use this to calculate a more accurate ETA."}</p></div><form onSubmit={next} className="auth-form">{step === 1 && <label className="field-label">Indian mobile number<input autoFocus type="tel" inputMode="numeric" required value={phone} onChange={e => setPhone(e.target.value)} placeholder="98765 43210"/></label>}{step === 2 && <><label className="field-label">One-time password<input autoFocus inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} required value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ""))} placeholder="• • • • • •"/></label>{demoOtp && <div className="demo-otp"><span>DEMO OTP</span><b>{demoOtp}</b><small>Shown for local testing</small></div>}</>}{signup && step === 3 && <label className="field-label">Six-digit PIN<input autoFocus type="password" inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} required value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ""))} placeholder="• • • • • •"/></label>}{signup && step === 4 && <label className="field-label">Your name<input autoFocus required value={name} onChange={e => setName(e.target.value)} placeholder="What should Genie call you?"/></label>}{signup && step === 5 && <PreferenceStep profile={profile} setProfile={setProfile}/>} {signup && step === 6 && <AddressStep profile={profile} setProfile={setProfile} locate={locate} locating={locating}/>} {error && <p className="error" role="alert">{error}</p>}<button className="button orange wide" disabled={busy}>{busy ? "One moment..." : step === 1 ? "Send OTP" : step === 2 ? "Verify OTP" : !signup ? "Log in" : step === 6 ? "Create my table" : "Continue"}<ArrowRight size={17}/></button></form></section></main>;
+  async function next(event: React.FormEvent) {
+    event.preventDefault(); setBusy(true); setError("");
+    try {
+      if (step === 1) {
+        const d = await request<{ challenge_id: string; demo_otp?: string }>("/auth/otp/request", undefined, {
+          method: "POST", body: JSON.stringify({ phone, purpose: signup ? "signup" : "login" })
+        });
+        setChallengeId(d.challenge_id); setDemoOtp(d.demo_otp || ""); setOtp(""); setStep(2); return;
+      }
+      if (step === 2) {
+        await request("/auth/otp/verify", undefined, { method: "POST", body: JSON.stringify({ challenge_id: challengeId, otp }) });
+        if (!signup) {
+          const d = await request<{ token: string }>("/auth/login/otp", undefined, {
+            method: "POST", body: JSON.stringify({ phone, challenge_id: challengeId })
+          });
+          onAuth(d.token); return;
+        }
+        setStep(3); return;
+      }
+      if (step < total) { setStep(step + 1); return; }
+      const d = await request<{ token: string }>("/auth/signup", undefined, {
+        method: "POST", body: JSON.stringify({ phone, challenge_id: challengeId, name, profile })
+      });
+      onAuth(d.token);
+    } catch (e) { setError(e instanceof Error ? e.message : "We could not continue."); }
+    finally { setBusy(false); }
+  }
+  const title = step === 1 ? "Your number, please." : step === 2 ? "Check your messages." :
+    step === 3 ? "What should we call you?" : step === 4 ? "Set your food rules." : "One last detail.";
+  const description = step === 1 ? "We will send a one-time code to verify your number." :
+    step === 2 ? "Enter the six-digit code to keep going." : step === 3 ? "A name makes every chat feel a little warmer." :
+    step === 4 ? "Genie will never loosen these restrictions." : "We will use this to calculate your delivery ETA.";
+  return <main className="auth-screen">
+    <header className="auth-top">
+      <button className="back-button" onClick={step === 1 ? onBack : () => { setError(""); setStep(step - 1); }}><ArrowLeft size={18}/> Back</button>
+      <span className="welcome-logo dark"><Sparkles size={16}/> twiggy<strong>genie</strong></span>
+    </header>
+    <section className="auth-panel">
+      <Progress step={step} total={total}/>
+      <div className="auth-heading"><span className="step-kicker">{signup ? "LET US SET UP YOUR TABLE" : "WELCOME BACK"}</span>
+        <h1>{title}</h1><p>{description}</p></div>
+      <form onSubmit={next} className="auth-form">
+        {step === 1 && <label className="field-label">Indian mobile number
+          <input autoFocus type="tel" inputMode="numeric" required value={phone}
+            onChange={e => setPhone(e.target.value)} placeholder="98765 43210"/></label>}
+        {step === 2 && <><label className="field-label">One-time password
+          <input autoFocus inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} required
+            value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ""))} placeholder="6-digit code"/></label>
+          {demoOtp && <div className="demo-otp"><span>DEMO OTP</span><b>{demoOtp}</b><small>Shown for local testing</small></div>}</>}
+        {signup && step === 3 && <label className="field-label">Your name
+          <input autoFocus required value={name} onChange={e => setName(e.target.value)} placeholder="What should Genie call you?"/></label>}
+        {signup && step === 4 && <PreferenceStep profile={profile} setProfile={setProfile}/>}
+        {signup && step === 5 && <AddressStep profile={profile} setProfile={setProfile} locate={locate} locating={locating}/>}
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="button orange wide" disabled={busy}>{busy ? "One moment..." : step === 1 ? "Send OTP" :
+          step === 2 ? "Verify OTP" : step === total ? "Create my table" : "Continue"}<ArrowRight size={17}/></button>
+      </form>
+    </section>
+  </main>;
 }
 
 function RestaurantCard({ restaurant, onOpen }: { restaurant: Restaurant; onOpen: () => void }) { return <button className="restaurant-card" onClick={onOpen}><div className={`card-art ${artFor(restaurant.cuisine)}`}><span>{restaurant.cuisine}</span>{!restaurant.is_open && <b className="closed-badge">Closed</b>}<Store size={27}/></div><div className="card-body"><div className="card-title"><h3>{restaurant.name}</h3><span><Star size={13} fill="currentColor"/> {restaurant.rating.toFixed(1)}</span></div><p>{restaurant.cuisine} · {restaurant.open_hours}</p>{restaurant.dishes?.[0] && <small>Try {restaurant.dishes[0].name} · {money(restaurant.dishes[0].price)}</small>}</div></button>; }

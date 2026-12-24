@@ -45,7 +45,7 @@ Open http://127.0.0.1:8000/docs in your browser. Ctrl+C stops the server. If pyt
 | --- | --- | --- |
 | POST | /api/auth/otp/request | Request a phone OTP (`purpose` is `signup` or `login`) |
 | POST | /api/auth/otp/verify | Verify the six-digit OTP |
-| POST | /api/auth/signup | Create a phone/PIN account after OTP verification |
+| POST | /api/auth/signup | Create a phone account after OTP verification and profile setup |
 | POST | /api/auth/login/otp | Log in with phone and a verified OTP challenge (web flow) |
 | POST | /api/auth/login | Legacy PIN login for API compatibility |
 | GET | /api/profile | Read your own profile |

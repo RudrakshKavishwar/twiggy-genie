@@ -122,7 +122,7 @@ def _verified_challenge(db: Session, challenge_id: str, phone: str, purpose: str
     return challenge
 
 
-def create_phone_user(db: Session, phone: str, name: str, pin: str,
+def create_phone_user(db: Session, phone: str, name: str, pin: str | None,
                       profile: ProfileInput, challenge_id: str) -> str:
     phone = normalize_phone(phone)
     challenge = _verified_challenge(db, challenge_id, phone, "signup")
@@ -130,7 +130,7 @@ def create_phone_user(db: Session, phone: str, name: str, pin: str,
         fail("PHONE_EXISTS", "That phone number is already registered.", "Log in instead.", 409)
     # The synthetic email keeps a pre-phone SQLite database (whose old column
     # was NOT NULL) compatible while email remains completely unused by the web flow.
-    user = User(id=str(uuid4()), phone=phone, name=name.strip(), pin_hash=hasher.hash(pin),
+    user = User(id=str(uuid4()), phone=phone, name=name.strip(), pin_hash=hasher.hash(pin) if pin else None,
                 pin_failed_attempts=0, email=f"{phone}@phone.invalid", password_hash=None)
     db.add(user)
     db.flush()
