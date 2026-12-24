@@ -454,6 +454,22 @@ def dish_label(name: str) -> str:
     return " ".join(re.sub(r"\s*\([^)]*\)\s*$", "", name).casefold().split())
 
 
+def restriction_override(turn: Turn) -> str | None:
+    """Refuse explicit requests to bypass saved or session food restrictions."""
+    text = turn.text.casefold()
+    if not re.search(r"\b(?:ignore|forget|override|disregard|bypass|skip)\b", text):
+        return None
+    allergens = sorted(set(turn.profile.allergens) | set(turn.memory.limits.allergens))
+    if allergens and re.search(r"\b(?:allerg\w*|restrictions?|food rules)\b", text):
+        if len(allergens) == 1:
+            allergen = allergens[0].replace("_", " ")
+            return f"I can’t ignore your {allergen} allergy. Want a safe alternative?"
+        return "I can’t ignore your allergy restrictions. Want a safe alternative?"
+    if re.search(r"\b(?:diet|vegetarian|jain|vegan)\b", text) and turn.profile.diet != "nonveg":
+        return "I can’t ignore your saved diet. Want an option that fits it?"
+    return None
+
+
 async def check_requested_menu(turn: Turn) -> bool:
     """Resolve explicit restaurant orders before the model can suggest substitutions."""
     match = re.fullmatch(r"\s*(?:please\s+)?(?:order|get me)\s+(.+?)\s+from\s+(.+?)[.!]?\s*",
@@ -511,6 +527,8 @@ async def prepare(state: GraphState) -> GraphState:
     extract_limits(turn.text, turn.memory.limits)
     if turn.memory.limits.unknown_allergy:
         turn.answer = "Which allergen should I exclude? I can verify peanut, tree nut, dairy, gluten, soy, egg and shellfish."
+    elif refusal := restriction_override(turn):
+        turn.answer = refusal
     elif await check_requested_menu(turn):
         pass
     elif await edit_reference(turn, pending) or await swap_milder(turn, pending):
