@@ -81,3 +81,27 @@ export async function streamChat(token: string, message: string, sessionId: stri
     if (!completed) throw new Error("The chat stream ended early. Check your cart before trying again.");
   } finally { reader.releaseLock(); }
 }
+
+export async function streamOrder(token: string, id: string, onOrder: (order: Order) => void,
+  signal: AbortSignal) {
+  const response = await fetch(`/api/orders/${encodeURIComponent(id)}/events`, {
+    headers: { Authorization: `Bearer ${token}` }, signal, cache: "no-store"
+  });
+  if (!response.ok || !response.body) throw new Error("Order tracking is unavailable.");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+      const blocks = buffer.split(/\r?\n\r?\n/);
+      buffer = blocks.pop() || "";
+      for (const block of blocks) {
+        const data = block.split(/\r?\n/).find(line => line.startsWith("data:"));
+        if (data) onOrder(JSON.parse(data.slice(5).trim()) as Order);
+      }
+      if (done) return;
+    }
+  } finally { reader.releaseLock(); }
+}

@@ -471,6 +471,7 @@ def test_usual_uses_only_own_orders_and_current_menu(live_chat):
     assert done["pending_confirmation"]
     assert done["cart"]["items"][0]["dish_id"] == dish["id"]
     assert order_count(engine, owner) == 1
+
     httpx.post(base + "/api/cart/items", headers=headers(owner),
                json={"dish_id": dish["id"], "quantity": 0, "mode": "set"}).raise_for_status()
     _, events, _ = chat(base, other, "What's my usual?")
@@ -483,3 +484,29 @@ def test_usual_uses_only_own_orders_and_current_menu(live_chat):
     assert "no past dishes" in text(events)
     assert not done["cart"]["items"] and not done["pending_confirmation"]
     assert order_count(engine, owner) == 1
+
+
+def test_order_events_stream_is_scoped_and_pushes_changes(live_chat):
+    base, _ = live_chat
+    owner, other = identity(base), identity(base)
+    search = httpx.get(base + "/api/restaurants/search", headers=headers(owner)).json()
+    dish = next(d for r in search["restaurants"] for d in r["dishes"])
+    httpx.post(base + "/api/cart/items", headers=headers(owner),
+               json={"dish_id": dish["id"], "quantity": 1}).raise_for_status()
+    preview = httpx.post(base + "/api/orders/preview", headers=headers(owner), json={}).json()
+    placed = httpx.post(base + "/api/orders/place", headers=headers(owner),
+                        json={"confirmation_id": preview["confirmation_id"],
+                              "high_value_confirmed": True}).json()
+    order_id = placed["order_id"]
+    url = base + f"/api/orders/{order_id}/events"
+    assert httpx.get(url).status_code == 401
+    assert httpx.get(url, headers=headers(other)).status_code == 404
+    with httpx.stream("GET", url, headers=headers(owner), timeout=10) as response:
+        assert response.status_code == 200
+        lines = response.iter_lines()
+        first = next(line for line in lines if line.startswith("data:"))
+        assert json.loads(first[5:])["status"] == "PLACED"
+        cancelled = httpx.post(base + f"/api/orders/{order_id}/cancel", headers=headers(owner))
+        assert cancelled.status_code == 200
+        updates = [json.loads(line[5:]) for line in lines if line.startswith("data:")]
+        assert updates[-1]["status"] == "CANCELLED"

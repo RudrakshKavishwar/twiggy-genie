@@ -1,17 +1,20 @@
 import os
+import asyncio
+import json
 import time
 from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Query
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException
+from starlette.concurrency import run_in_threadpool
 from starlette.routing import Route
 
 from backend.agent.api import chat_router
@@ -204,6 +207,40 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None, ser
     @app.get("/api/orders/{order_id}", response_model=OrderView)
     def track_order(order_id: str, current: Profile = Depends(current_profile), db: Session = Depends(session)):
         return commerce.track_order(db, current, order_id)
+
+    @app.get("/api/orders/{order_id}/events")
+    def order_updates(order_id: str, credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
+        if credentials is None:
+            fail("UNAUTHORIZED", "Bearer token required.", "Sign in first.", 401)
+        token = credentials.credentials
+
+        def snapshot():
+            with Session(database) as db:
+                current = auth.authenticate(db, token)
+                return commerce.track_order(db, current, order_id).model_dump(mode="json")
+
+        initial = snapshot()  # Reject unauthorized or unknown orders before opening the stream.
+
+        async def events():
+            current, previous = initial, None
+            deadline = time.monotonic() + 45
+            while True:
+                status = current["status"]
+                if status != previous:
+                    yield "event: order\ndata: " + json.dumps(current, ensure_ascii=False) + "\n\n"
+                    previous = status
+                else:
+                    yield ": keepalive\n\n"
+                if status in ("DELIVERED", "CANCELLED") or time.monotonic() >= deadline:
+                    return
+                await asyncio.sleep(2)
+                try:
+                    current = await run_in_threadpool(snapshot)
+                except HTTPException:
+                    return  # Authentication expired or access was revoked.
+
+        return StreamingResponse(events(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
 
     @app.post("/api/orders/{order_id}/cancel", response_model=OrderView)
     def cancel_order(order_id: str, current: Profile = Depends(current_profile), db: Session = Depends(session)):

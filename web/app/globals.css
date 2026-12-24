@@ -113,3 +113,5 @@ button:focus-visible,input:focus-visible,select:focus-visible { outline:3px soli
   .checkout-confirm .checkout-confirm-actions { flex-direction:column; }
   .checkout-confirm-actions button { width:100%; }
 }
+.chat-tracking { display:flex; align-items:center; gap:12px; flex-wrap:wrap; background:#fff; border:1px solid var(--line); border-left:3px solid var(--orange); border-radius:12px; padding:12px 16px; margin:10px auto; max-width:760px; color:var(--plum); }
+.chat-tracking span:last-child { margin-left:auto; border-radius:20px; background:var(--orange-soft); color:#92400e; padding:5px 10px; font-size:12px; font-weight:700; text-transform:capitalize; }

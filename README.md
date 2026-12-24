@@ -270,3 +270,10 @@ Ask Genie “What’s my usual?” to see up to three frequently ordered dishes 
 Cancelled orders are excluded. Genie checks current menus, city, diet, allergens and session limits before
 showing cards. “Order my usual” selects the highest-ranked safe dish and requests the normal preview and
 confirmation. With no eligible history, Genie asks whether to explore other options.
+
+### Live order updates
+
+The chat shows live status cards for active orders. The authenticated
+`GET /api/orders/{order_id}/events` stream sends status changes and closes at
+delivery or cancellation. The web app reconnects after short interruptions.
+Order status is derived from stored timestamps, so updates survive restarts.
