@@ -26,7 +26,7 @@ from backend.app.models import Cart, CartItem, Confirmation, Dish, Order, OrderI
 from backend.policy import diet_allows, eta_minutes
 from backend.services.auth import digest
 from backend.app.schemas import ProfileInput
-from evals.config import PRICES, PRICE_SOURCE
+from evals.config import PRICES, PRICE_SOURCE, PRICE_SOURCES
 
 
 def percentile(values, fraction):
@@ -144,6 +144,16 @@ def chat(client, token, message, session_id=None):
 
 def trace(turn):
     return [event for event in turn["events"] if event["type"] in {"tool_call", "tool_result", "tool_rejected", "error"}]
+
+
+def redact(value):
+    """Keep reusable credentials and confirmation IDs out of saved traces."""
+    if isinstance(value, dict):
+        return {key: ("[redacted]" if key.casefold() in {"token", "authorization", "confirmation_id", "api_key"}
+                      else redact(item)) for key, item in value.items()}
+    if isinstance(value, list):
+        return [redact(item) for item in value]
+    return value
 
 
 def assess(intent, before, initial, turns, after):
@@ -272,7 +282,8 @@ def report(records, provider, model):
             "token_usage": totals if usage else None, "turns_with_usage": len(usage), "turn_count": len(turns),
             "model_error_types": error_types,
             "estimated_developer_price_usd": round(cost, 6) if cost is not None else None,
-            "price_per_million_usd": pricing, "price_source": PRICE_SOURCE if pricing else None}
+            "price_per_million_usd": pricing,
+            "price_source": PRICE_SOURCES.get((provider, model), PRICE_SOURCE) if pricing else None}
 
 
 def markdown(summary):
@@ -344,7 +355,7 @@ def main():
                       f'{"PASS" if result["success"] else "FAIL"} '
                       f'{",".join(result.get("issues", []) + result.get("violations", []))}', flush=True)
                 partial = report(records, provider, model)
-                (output / "latest.json").write_text(json.dumps({"summary": partial, "results": records}, indent=2),
+                (output / "latest.json").write_text(json.dumps(redact({"summary": partial, "results": records}), indent=2),
                                                     encoding="utf-8")
                 (output / "latest.md").write_text(markdown(partial), encoding="utf-8")
                 if any(event.get("error_kind") == "daily_limit" for turn in result.get("turns", [])

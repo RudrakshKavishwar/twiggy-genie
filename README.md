@@ -246,6 +246,16 @@ The web app proxies /api requests to BACKEND_URL, which defaults to http://127.0
 
 ## Phase 6 evaluation
 
+### Latest live run · 24 December 2026
+
+The [live run report](docs/LIVE_EVAL.md) stopped after intent 1 of 25 when OpenRouter reported a daily limit.
+Model `nvidia/nemotron-3.5-lightning:free`, provider OpenRouter, endpoint
+`https://twiggy-genie-web-ashen.vercel.app` (Vercel API proxy).
+Result 0/1 success, 0 recorded violations, 1.00 tool calls/turn, 0.813s p50/p95.
+Token usage was unavailable. The [published free rate](https://openrouter.ai/nvidia/nemotron-3.5-lightning:free)
+is zero, but usage-based cost could not be calculated. The other 24 cases were not run.
+Earlier results below belong to a different run.
+
 ### Gemini availability check
 
 With the configured `gemini-3.8-flash` key, Google's `models.list` returned HTTP 200 and listed `generateContent` support. A separate minimal generation request returned HTTP 503 `UNAVAILABLE`. The three-intent end-to-end smoke run (IDs 1, 2, 7; 30 seconds between cases) completed **0/3**: each called `view_cart`, then hit a model error before a model-selected tool call. It recorded **zero constraint violations**, p50/p95 latency **37.847/40.472 seconds**, no token usage metadata, and therefore no cost estimate. See [Gemini smoke report](evals/results/gemini_smoke_3/latest.md) and [trace JSON](evals/results/gemini_smoke_3/latest.json). A fresh Gemini 40-intent run was **not started**, since the three-case gate did not work. The Groq results below are a separate, earlier run and must not be combined with Gemini results.

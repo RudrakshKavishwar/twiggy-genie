@@ -5,3 +5,8 @@ PRICES = {
     ("groq", "openai/gpt-oss-20b"): {"input": 0.17, "output": 0.36},
 }
 PRICE_SOURCE = "https://console.groq.com/docs/models"
+PRICES[("openrouter", "nvidia/nemotron-3.5-lightning:free")] = {"input": 0.0, "output": 0.0}
+PRICE_SOURCES = {
+    ("openrouter", "nvidia/nemotron-3.5-lightning:free"):
+        "https://openrouter.ai/nvidia/nemotron-3.5-lightning:free",
+}

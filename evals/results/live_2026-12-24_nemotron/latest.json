@@ -1,0 +1,116 @@
+{
+  "summary": {
+    "run_at": "2026-12-24T16:33:16.649921+00:00",
+    "provider": "openrouter",
+    "model": "nvidia/nemotron-3.5-lightning:free",
+    "intents": 1,
+    "successful": 0,
+    "task_success_rate": 0.0,
+    "constraint_violations": 0,
+    "violating_intents": 0,
+    "average_tool_calls_per_turn": 1,
+    "latency_p50_seconds": 0.813,
+    "latency_p95_seconds": 0.813,
+    "token_usage": null,
+    "turns_with_usage": 0,
+    "turn_count": 1,
+    "model_error_types": {
+      "daily_limit": 1
+    },
+    "estimated_developer_price_usd": null,
+    "price_per_million_usd": {
+      "input": 0.0,
+      "output": 0.0
+    },
+    "price_source": "https://openrouter.ai/nvidia/nemotron-3.5-lightning:free"
+  },
+  "results": [
+    {
+      "id": 1,
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "peanut",
+        "max_total": 300,
+        "confirm_before_order": true
+      },
+      "success": false,
+      "issues": [
+        "chat_error",
+        "no_action_or_search"
+      ],
+      "violations": [],
+      "initial_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Bengaluru",
+          "lat": 12.968013500000001,
+          "lng": 77.58709500000002
+        }
+      },
+      "final_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Bengaluru",
+          "lat": 12.968013500000001,
+          "lng": 77.58709500000002
+        }
+      },
+      "turns": [
+        {
+          "reply": "The language model is temporarily unavailable. Your cart is still available; please try again.",
+          "latency_seconds": 0.813,
+          "tool_calls": 1,
+          "usage": null,
+          "pending_confirmation": false,
+          "trace": [
+            {
+              "type": "tool_call",
+              "name": "view_cart",
+              "arguments": {},
+              "index": 1
+            },
+            {
+              "type": "tool_result",
+              "name": "view_cart",
+              "ok": true,
+              "result": {
+                "restaurant_id": null,
+                "restaurant_name": null,
+                "items": [],
+                "total": 0,
+                "eta_minutes": null,
+                "address": {
+                  "city": "Bengaluru",
+                  "lat": 12.968013500000001,
+                  "lng": 77.58709500000002
+                },
+                "warning": null
+              },
+              "index": 1
+            },
+            {
+              "type": "error",
+              "code": "MODEL_UNAVAILABLE",
+              "error_kind": "daily_limit",
+              "message": "The language model is temporarily unavailable."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
