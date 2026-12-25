@@ -313,7 +313,13 @@ export default function Home() {
   }
   function logout() { abort.current?.abort(); sessionStorage.removeItem("twiggy_token"); sessionStorage.removeItem("twiggy_display_name"); setDisplayName(""); sessionStorage.removeItem("twiggy_order_ids"); setToken(null); setProfile(null); setCart(null); setCarts([]); setMessages([]); setSessionId(null); setOrder(null); setOrderHistory([]); setTrackedIds([]); }
   async function selectRestaurantCart(id: string) { if (!token) return; try { setCart(await request<Cart>(`/carts/${id}/select`, token, { method: "POST" })); await refreshCart(token); } catch (e) { setNotice(e instanceof Error ? e.message : "Could not select cart."); } }
-  async function updateCart(dishId: string, quantity: number) { if (!token) return; try { setCart(await request<Cart>("/cart/items", token, { method: "POST", body: JSON.stringify({ dish_id: dishId, quantity, mode: "set" }) })); await refreshCart(token); } catch (e) { setNotice(e instanceof Error ? e.message : "Could not update cart."); } }
+  async function updateCart(dishId: string, quantity: number) {
+    if (!token) return false;
+    try {
+      setCart(await request<Cart>("/cart/items", token, { method: "POST", body: JSON.stringify({ dish_id: dishId, quantity, mode: "set" }) }));
+      await refreshCart(token); return true;
+    } catch (e) { setNotice(e instanceof Error ? e.message : "Could not update cart."); return false; }
+  }
   async function openRestaurant(restaurant: Restaurant) { if (!token) return; setSelectedRestaurant(restaurant); setMenu(null); setScreen("restaurant"); try { setMenu(await request<Menu>(`/restaurants/${restaurant.id}/menu`, token)); } catch (e) { setNotice(e instanceof Error ? e.message : "Could not load menu."); } }
   async function addDish(dish: Dish) { if (!token) return; try { setCart(await request<Cart>("/cart/items", token, { method: "POST", body: JSON.stringify({ dish_id: dish.id, quantity: 1, mode: "add" }) })); await refreshCart(token); } catch (e) { setNotice(e instanceof Error ? e.message : "Could not add that dish."); } }
   async function send(message: string) { if (!token || !message.trim() || busy) return; setInput(""); setBusy(true); setNotice(""); setMessages(prev => [...prev, { role: "user", text: message }, { role: "assistant", text: "", trace: [] }]); const controller = new AbortController(); abort.current = controller; try { await streamChat(token, message, sessionId, event => { if (event.session_id) setSessionId(event.session_id); if (event.cart) setCart(event.cart); if (event.type === "tool_result" && event.name === "preview_order" && event.ok && event.result && typeof event.result === "object" && "summary" in event.result) setCheckoutPreview((event.result as { summary: Cart }).summary); if (event.type === "tool_result" && event.name === "place_order" && event.ok && event.result && typeof event.result === "object" && "order_id" in event.result) { const placed = event.result as Order; const ids = JSON.parse(sessionStorage.getItem("twiggy_order_ids") || "[]") as string[]; sessionStorage.setItem("twiggy_order_ids", JSON.stringify([...ids.filter(id => id !== placed.order_id), placed.order_id].slice(-10))); setOrder(placed); setTrackedIds(prev => [...new Set([...prev, placed.order_id])]); setOrderHistory(prev => [placed, ...prev.filter(item => item.order_id !== placed.order_id)].slice(0, 10)); setOrderId(placed.order_id); setCheckoutPreview(null); setScreen("orders"); } if (event.type === "done") { setPending(Boolean(event.pending_confirmation)); void refreshCart(token); } if (event.type === "error") setNotice(event.message || "Chat could not complete."); setMessages(prev => { const copy = [...prev]; const last = copy[copy.length - 1]; if (!last || last.role !== "assistant") return prev; if (event.type === "delta") copy[copy.length - 1] = { ...last, text: last.text + (event.text || "") }; if (["tool_call", "tool_result", "tool_rejected", "dish_cards"].includes(event.type)) copy[copy.length - 1] = { ...last, trace: [...(last.trace || []), event] }; return copy; }); }, controller.signal); } catch (e) { if (!controller.signal.aborted) setNotice(e instanceof Error ? e.message : "Chat failed."); } finally { if (abort.current === controller) { abort.current = null; setBusy(false); } } }
@@ -321,13 +327,21 @@ export default function Home() {
   function startAnotherOrder() { setMessages([]); setCheckoutPreview(null); setPending(false); setInput(""); if (token) refreshCart(token); setScreen("chat"); }
   if (!ready) return <div className="loading-screen">Loading your table...</div>; if (!token) { if (authMode === null) return <Welcome onStart={setAuthMode}/>; return <Auth signup={authMode} onAuth={authDone} onBack={() => setAuthMode(null)}/>; }
   const nav = (next: Screen) => { setScreen(next); };
+  async function adjustChatQuantity(id: string, quantity: number) {
+    if (busy) return;
+    if (await updateCart(id, quantity)) {
+      setPending(false); setCheckoutPreview(null);
+      if (quantity > 0 || (cart?.items.length || 0) > 1) await send("preview my order");
+      else await send("no");
+    }
+  }
   const beginCheckout = () => { if (busy) return; setCheckoutPreview(null); setPending(false); nav("checkout"); send("preview my order"); };
   return <div className="app-shell"><AppNav screen={screen} city={profile?.city} navigate={nav} logout={logout}/><main className="main-area"><header className="topbar"><div><p className="section-eyebrow">{screen === "home" ? "YOUR TABLE, YOUR RULES" : screen === "chat" ? "YOUR PERSONAL FOOD GENIE" : screen === "restaurants" ? "EXPLORE YOUR CITY" : screen === "restaurant" ? "SAFE MENU" : screen === "orders" ? "FOLLOW ALONG" : screen === "checkout" ? "SECURE CHECKOUT" : "MAKE IT YOURS"}</p><h1>{screen === "home" ? `Hello, ${displayName || "there"}.` : screen === "chat" ? "Chat with Genie" : screen === "restaurants" ? "All restaurants" : screen === "restaurant" ? selectedRestaurant?.name : screen === "orders" ? "Your orders" : screen === "checkout" ? "Checkout" : "Your preferences"}</h1></div><div className="top-actions"><span className="desktop-city"><MapPin size={15}/> {profile?.city}</span><button className="avatar" onClick={() => nav("profile")}><Settings2 size={17}/></button></div></header>{notice && <Toast onClose={() => setNotice("")}>{notice}</Toast>}
     {screen === "home" && <HomeView restaurants={restaurants} profile={profile} onChat={prompt => { nav("chat"); if (prompt) void send(prompt); }} onRestaurants={() => nav("restaurants")} onOpen={openRestaurant} onAdd={addDish} onProfile={() => nav("profile")}/>} {screen === "restaurants" && token && profile && <RestaurantDirectory token={token} city={profile.city}
       initial={restaurants} renderCard={r => <RestaurantCard restaurant={r} onOpen={() => openRestaurant(r)}/>}/>}
     {screen === "restaurant" && <MenuView key={selectedRestaurant?.id} menu={menu}
       cart={cart} onBack={() => nav("restaurants")} onAdd={addDish} onChange={updateCart}/>}
-    {screen === "checkout" && <CheckoutView preview={checkoutPreview} cart={cart} pending={pending} busy={busy} onConfirm={() => send("yes")} onNo={() => send("no")} onBack={() => nav("home")}/>} {screen === "chat" && <ChatView trackedOrders={orderHistory.filter(item => trackedIds.includes(item.order_id))} messages={messages} input={input} setInput={setInput} send={send} busy={busy} pending={pending} onConfirm={() => send("yes")} onNo={() => send("no")} />}{screen === "orders" && <OrdersView order={order} history={orderHistory} orderId={orderId} setOrderId={setOrderId} track={track} onNewOrder={startAnotherOrder} onSelect={selected => { setOrder(selected); setOrderId(selected.order_id); }}/>} {screen === "profile" && profile && <ProfileView profile={profile} token={token} setProfile={setProfile} refreshCart={refreshCart} setNotice={setNotice}/>} </main>{(screen === "home" || screen === "chat" || screen === "restaurant") && <>
+    {screen === "checkout" && <CheckoutView preview={checkoutPreview} cart={cart} pending={pending} busy={busy} onConfirm={() => send("yes")} onNo={() => send("no")} onBack={() => nav("home")}/>} {screen === "chat" && <ChatView trackedOrders={orderHistory.filter(item => trackedIds.includes(item.order_id))} messages={messages} input={input} setInput={setInput} send={send} busy={busy} pending={pending} onQuantity={adjustChatQuantity} onConfirm={() => send("yes")} onNo={() => send("no")} />}{screen === "orders" && <OrdersView order={order} history={orderHistory} orderId={orderId} setOrderId={setOrderId} track={track} onNewOrder={startAnotherOrder} onSelect={selected => { setOrder(selected); setOrderId(selected.order_id); }}/>} {screen === "profile" && profile && <ProfileView profile={profile} token={token} setProfile={setProfile} refreshCart={refreshCart} setNotice={setNotice}/>} </main>{(screen === "home" || screen === "chat" || screen === "restaurant") && <>
     <div className="desktop-cart"><CartPanel cart={cart} carts={carts} onSelect={selectRestaurantCart} onChange={updateCart} onCheckout={beginCheckout}/></div>
     <Sheet open={cartSheet} onClose={() => setCartSheet(false)} title="Your cart"><CartPanel cart={cart} carts={carts} onSelect={selectRestaurantCart} onChange={updateCart} onCheckout={() => { setCartSheet(false); beginCheckout(); }}/></Sheet>
   </>}{Boolean(cart?.items.length) && (screen === "home" || screen === "chat" || screen === "restaurant") && <button className="mobile-cart-bar" onClick={() => setCartSheet(true)} disabled={busy}><span>{cart?.items.reduce((count, item) => count + item.quantity, 0)} in cart · {money(cart?.total || 0)}</span><strong>Review & checkout <ArrowRight size={16}/></strong></button>}</div>;
@@ -383,7 +397,77 @@ function HomeView({ restaurants, profile, onChat, onRestaurants, onOpen, onAdd, 
 }
 
 function CheckoutView({ preview, cart, pending, busy, onConfirm, onNo, onBack }: { preview: Cart | null; cart: Cart | null; pending: boolean; busy: boolean; onConfirm: () => void; onNo: () => void; onBack: () => void }) { const summary = preview || cart; return <section className="checkout-page"><button className="back-link" onClick={onBack}><ArrowLeft size={15}/> Back to cart</button><div className="checkout-card"><div className="section-eyebrow">SECURE CHECKOUT</div><h2>Review your order</h2><p className="checkout-sub">Everything is checked against your Genie preferences before placement.</p>{summary ? <><div className="checkout-restaurant"><Store size={16}/> {summary.restaurant_name}</div><div className="checkout-items">{summary.items.map(item => <div key={item.dish_id}><span>{item.quantity} × {item.name}</span><b>{money(item.subtotal)}</b></div>)}</div><div className="checkout-total"><span>Total</span><strong>{money(summary.total)}</strong></div>{summary.eta_minutes !== null && <div className="eta"><Clock3 size={15}/> Estimated delivery <b>{Math.ceil(summary.eta_minutes)} min</b></div>}</> : <div className="checkout-loading">Preparing your safety-checked preview...</div>}{pending && <div className="checkout-confirm" role="group" aria-label="Confirm your order"><div className="checkout-confirm-heading"><span className="checkout-confirm-icon"><Check size={20}/></span><div><b>Ready to place your order?</b><span>Review the items and total above, then make your choice.</span></div></div><div className="checkout-confirm-actions"><button type="button" className="confirm-yes" onClick={onConfirm} disabled={busy}>Yes, place order <ArrowRight size={16}/></button><button type="button" className="confirm-no" onClick={onNo} disabled={busy}>Keep editing</button></div><p>We will only place it after you confirm.</p></div>}{busy && !pending && <p className="checkout-loading">Checking the cart…</p>}</div></section>; }
-function ChatView({ trackedOrders, messages, input, setInput, send, busy, pending, onConfirm, onNo }: { trackedOrders: Order[]; messages: Message[]; input: string; setInput: (s: string) => void; send: (s: string) => void; busy: boolean; pending: boolean; onConfirm: () => void; onNo: () => void }) { return <section className="chat-layout"><div className="chat-column">{!messages.length ? <div className="chat-empty"><div className="genie-mark"><Sparkles size={26}/></div><p className="section-eyebrow">GENIE IS LISTENING</p><h2>What&apos;s on your mind?</h2><p>Try &quot;something mild under ₹300&quot; or &quot;find me a Jain dinner&quot;.</p><div className="prompt-row"><button onClick={() => send("Something vegetarian under ₹300")}>Something veggie <Leaf size={15}/></button><button onClick={() => send("Find me a comforting dinner")}>Comfort food <Utensils size={15}/></button></div></div> : <div className="messages">{messages.map((m, i) => <div className={`message-row ${m.role}`} key={i}>{m.role === "assistant" && <div className="message-icon"><Sparkles size={15}/></div>}<div className="message-content">{m.role === "assistant" && <span className="message-label">GENIE</span>}{m.text && <div className="bubble">{m.role === "assistant" ? <ChatReply text={m.text} trace={m.trace}/> : m.text}</div>}{m.trace?.length ? <details className="trace"><summary><span>Activity</span><ChevronDown size={14}/></summary>{m.trace.filter(e => e.type !== "dish_cards").map((e, j) => <div className="trace-item" key={j}><i className={e.ok === false || e.type === "tool_rejected" ? "trace-error" : "trace-ok"}/><span>{e.name || e.type}</span><small>{e.type === "tool_call" ? "called" : e.ok ? "completed" : "blocked"}</small></div>)}</details> : null}</div></div>)}</div>}{pending && <div className="confirm-card"><div><b>Ready to place this order?</b><span>Review the preview above, then choose an answer.</span></div><div><button className="confirm-yes" onClick={onConfirm}>Yes, place it</button><button className="confirm-no" onClick={onNo}>No, not yet</button></div></div>}{trackedOrders.map(item => <div className="chat-tracking" key={item.order_id} aria-live="polite"><span className="section-eyebrow">{["DELIVERED", "CANCELLED"].includes(item.status) ? "ORDER UPDATE" : "LIVE ORDER"}</span><b>Order #{item.order_id.slice(0, 8)}</b><span>{item.status.replaceAll("_", " ").toLowerCase()}</span></div>)}<form className="composer" onSubmit={e => { e.preventDefault(); send(input); }}><input value={input} onChange={e => setInput(e.target.value)} disabled={busy} placeholder="Ask Genie anything about food..."/><button disabled={busy || !input.trim()}><Send size={17}/></button></form></div></section>; }
+const toolLabels: Record<string, string> = {
+  search_restaurants: "Search restaurants", get_menu: "Read menu", add_to_cart: "Update cart",
+  view_cart: "Review cart", preview_order: "Prepare preview", place_order: "Place order",
+  track_order: "Track order", cancel_order: "Cancel order",
+};
+
+function ToolTrace({ trace }: { trace: StreamEvent[] }) {
+  const calls = trace.filter(e => e.type === "tool_call" || e.type === "tool_rejected");
+  if (!calls.length) return null;
+  return <details className="trace">
+    <summary><ChevronDown size={15}/> Activity <span>{calls.length} steps</span></summary>
+    {calls.map((event, i) => {
+      const result = trace.slice(trace.indexOf(event) + 1).find(e => e.type === "tool_result" && e.name === event.name);
+      const failed = event.type === "tool_rejected" || result?.ok === false;
+      return <div className="trace-item" key={i}><i className={failed ? "trace-error" : "trace-ok"}/>
+        <span>{toolLabels[event.name || ""] || "Tool activity"}</span><small>{failed ? "Blocked" : result ? "Done" : "Working"}</small></div>;
+    })}
+  </details>;
+}
+
+function ChatView({ trackedOrders, messages, input, setInput, send, busy, pending, onConfirm, onNo, onQuantity }: {
+  trackedOrders: Order[]; messages: Message[]; input: string; setInput: (s: string) => void;
+  send: (s: string) => void; busy: boolean; pending: boolean; onConfirm: () => void; onNo: () => void;
+  onQuantity: (id: string, quantity: number) => void;
+}) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el && follow.current) el.scrollTop = el.scrollHeight;
+  }, [messages, pending, busy, trackedOrders]);
+  return <section className="chat-layout">
+    <div className="chat-column">
+      <div className="chat-scroll" ref={scrollRef} onScroll={e => {
+        const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72;
+      }}>
+        {!messages.length && <div className="chat-empty">
+          <div className="genie-mark"><Sparkles size={26}/></div><p className="section-eyebrow">GENIE IS LISTENING</p>
+          <h2>What’s on your mind?</h2><p>Ask for a dish, a mood, or a meal that fits your preferences.</p>
+          <div className="prompt-row"><button onClick={() => send("Something vegetarian under ₹300")}>Something veggie <Leaf size={15}/></button>
+            <button onClick={() => send("Find me a comforting dinner")}>Comfort food <Utensils size={15}/></button></div>
+        </div>}
+        <div className="messages">{messages.map((m, i) => <div className={`message-row ${m.role}`} key={i}>
+          {m.role === "assistant" && <div className="message-icon"><Sparkles size={16}/></div>}
+          <div className="message-content">
+            {m.role === "assistant" && <span className="message-label">GENIE</span>}
+            {m.role === "assistant" ? <>
+              {m.text ? <ChatReply text={m.text} trace={m.trace} interactive={i === messages.length - 1 && !busy}
+                onSelect={id => send(`Add dish ${id}`)} onQuantity={pending ? onQuantity : undefined}/> :
+                busy && i === messages.length - 1 ? <div className="typing-indicator" role="status" aria-label="Genie is thinking"><i/><i/><i/></div> : null}
+              {!!m.trace?.length && <ToolTrace trace={m.trace}/>}
+            </> : <div className="bubble">{m.text}</div>}
+          </div>
+        </div>)}</div>
+        {pending && <div className="confirm-card"><div><b>Ready to place this order?</b><span>Review the preview above before confirming.</span></div>
+          <div><button className="confirm-yes" disabled={busy} onClick={onConfirm}>Yes, place it</button>
+            <button className="confirm-no" disabled={busy} onClick={onNo}>No, not yet</button></div></div>}
+        {trackedOrders.map(item => <div className="chat-tracking" key={item.order_id} aria-live="polite">
+          <span className="section-eyebrow">{["DELIVERED", "CANCELLED"].includes(item.status) ? "ORDER UPDATE" : "LIVE ORDER"}</span>
+          <b>Order #{item.order_id.slice(0, 8)}</b><span>{item.status.replaceAll("_", " ").toLowerCase()}</span>
+        </div>)}
+      </div>
+      <form className="composer" onSubmit={e => { e.preventDefault(); send(input); }}>
+        <input aria-label="Message Genie" value={input} onChange={e => setInput(e.target.value)} disabled={busy}
+          placeholder="Ask Genie anything about food…"/>
+        <button aria-label="Send message" disabled={busy || !input.trim()}><Send size={17}/></button>
+      </form>
+    </div>
+  </section>;
+}
+
 function OrdersView({ order, history, orderId, setOrderId, track, onNewOrder, onSelect }: { order: Order | null; history: Order[]; orderId: string; setOrderId: (s: string) => void; track: (s: string) => void; onNewOrder: () => void; onSelect: (order: Order) => void }) {
   const stages = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
   const current = order ? stages.indexOf(order.status) : -1;
