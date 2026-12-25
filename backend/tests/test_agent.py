@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.db import make_engine
 from backend.app.main import create_app
-from backend.app.models import ChatSession, Order, Token
+from backend.app.models import ChatSession, Dish, Order, Restaurant, Token
 from backend.services.auth import digest
 
 
@@ -307,6 +307,72 @@ def test_hallucinated_place_and_tool_limit(live_chat):
     assert done["tool_calls"] == 1
     assert sum(event["type"] == "tool_rejected" for event in events) == 1
     assert "safe alternative" in text(events).lower()
+
+
+def test_common_request_uses_four_calls_and_keeps_limits(live_chat):
+    base, engine = live_chat
+    token = identity(base, diet="veg", allergens=["dairy"], budget=10000)
+    session_id, events, done = chat(base, token, "Order dosa under 400 without dairy")
+    assert 2 <= done["tool_calls"] <= 4
+    original = done["cart"]
+    assert original["items"] and original["total"] <= 400
+    _, events, done = chat(base, token, "make it 20", session_id)
+    assert done["cart"]["items"] == original["items"]
+    assert any(e["type"] == "tool_rejected" and e["result"]["code"] == "BUDGET_EXCEEDED" for e in events)
+    _, _, done = chat(base, token, "swap the dosa for something less spicy", session_id)
+    assert done["cart"]["total"] <= 400
+    _, _, done = chat(base, token, "make it two", session_id)
+    assert done["cart"]["total"] <= 400
+    _, _, done = chat(base, token, "remove that", session_id)
+    assert done["cart"]["items"] == []
+    with Session(engine) as db:
+        limits = db.get(ChatSession, session_id).state["memory"]["limits"]
+        assert limits["max_total"] == 400
+        assert "dairy" in limits["allergens"]
+
+
+def test_swap_cannot_exceed_stated_total(live_chat):
+    base, engine = live_chat
+    token = identity(base, diet="veg", allergens=["dairy"])
+    with Session(engine) as db:
+        dishes = list(db.scalars(select(Dish).join(Restaurant).where(
+            Restaurant.city == "Bengaluru", Restaurant.is_open.is_(True), Dish.veg_type == "veg")))
+        safe = [dish for dish in dishes if "dairy" not in dish.allergens]
+        original = next(d for d in safe if d.spice_level > 0 and any(
+            other.restaurant_id == d.restaurant_id and other.spice_level < d.spice_level for other in safe))
+        alternatives = {d.id: d.price for d in safe if d.restaurant_id == original.restaurant_id
+                        and d.spice_level < original.spice_level}
+    response = httpx.post(base + "/api/cart/items", headers=headers(token),
+                          json={"dish_id": original.id, "quantity": 1})
+    assert response.status_code == 200
+    try:
+        with Session(engine) as db, db.begin():
+            for dish_id in alternatives:
+                db.get(Dish, dish_id).price = original.price + 1
+        _, events, done = chat(base, token, f"swap the {original.name} for something less spicy under {original.price}")
+        assert done["cart"]["items"][0]["dish_id"] == original.id
+        assert done["cart"]["total"] <= original.price
+        assert "no verified milder" in text(events).lower()
+    finally:
+        with Session(engine) as db, db.begin():
+            for dish_id, price in alternatives.items():
+                db.get(Dish, dish_id).price = price
+
+
+def test_preview_warns_before_confirmation_over_default_budget(live_chat):
+    base, engine = live_chat
+    token = identity(base, diet="veg", allergens=[], budget=1)
+    with Session(engine) as db:
+        dish = db.scalar(select(Dish).join(Restaurant).where(Restaurant.city == "Bengaluru",
+                         Restaurant.is_open.is_(True), Dish.veg_type == "veg"))
+    assert httpx.post(base + "/api/cart/items", headers=headers(token),
+                      json={"dish_id": dish.id, "quantity": 1}).status_code == 200
+    session_id, _, _ = chat(base, token, "something nice")
+    _, events, done = chat(base, token, "yes", session_id)
+    preview = next(e["result"] for e in events if e["type"] == "tool_result" and e["name"] == "preview_order")
+    assert preview["budget_warning"]
+    assert "budget" in text(events).lower() and "confirm" in text(events).lower()
+    assert done["pending_confirmation"] and order_count(engine, token) == 0
 
 
 def test_model_failure_preserves_cart_and_can_edit_next_turn(live_chat):

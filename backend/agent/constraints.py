@@ -82,7 +82,7 @@ def extract_limits(text: str, limits: Limits) -> None:
                 and not re.search(r"\bspice(?: level)?\s*$", lower[:amount.start()])):
             value = int(amount.group(1).replace(",", ""))
             if value > 0:
-                limits.max_total = value
+                limits.max_total = minimum(limits.max_total, value)
     eta = re.search(r"\b(?:in|within|under|below|at most|up to|less than)\s+(\d+)\s*(minutes?|mins?|hours?)\b", lower)
     if eta and int(eta.group(1)) > 0:
         limits.max_eta_minutes = int(eta.group(1)) * (60 if eta.group(2).startswith("hour") else 1)

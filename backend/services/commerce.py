@@ -192,7 +192,8 @@ def preview_order(db: Session, profile: Profile, constraints: PreviewInput) -> P
                                 consumed_at=None, constraints=constraints.model_dump())
     db.add(confirmation)
     return PreviewResponse(confirmation_id=confirmation.id, summary=summary, expires_at=confirmation.expires_at,
-                           requires_high_value_confirmation=summary.total > HIGH_VALUE_THRESHOLD)
+                           requires_high_value_confirmation=summary.total > HIGH_VALUE_THRESHOLD,
+                           budget_warning=summary.warning)
 
 
 def place_order(db: Session, profile: Profile, request: PlaceInput) -> OrderView:

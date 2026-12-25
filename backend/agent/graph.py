@@ -67,7 +67,7 @@ def confirmation_text(preview: PreviewResponse, second: bool = False) -> str:
     else:
         question = "Confirm this order?" if not preview.requires_high_value_confirmation else (
             "This order exceeds Rs. 2000 and needs two separate confirmations. Confirm the preview?")
-    return question
+    return f"{preview.budget_warning}\n{question}" if preview.budget_warning and not second else question
 
 
 @dataclass

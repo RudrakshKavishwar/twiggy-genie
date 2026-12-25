@@ -275,6 +275,7 @@ class PreviewResponse(BaseModel):
     summary: CartView
     expires_at: float
     requires_high_value_confirmation: bool
+    budget_warning: str | None = None
 
 
 OrderStatus = Literal["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"]

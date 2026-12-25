@@ -77,6 +77,44 @@ def orders(engine, headers):
         return db.scalar(select(func.count()).select_from(Order).where(Order.user_id == owner(db, headers)))
 
 
+def test_total_cap_and_default_budget_warning(database):
+    engine, client = database
+    headers = identity(client, budget=100)
+    dish = dish_for(engine, veg="veg")
+    assert add(client, headers, dish, quantity=2).status_code == 200
+    total = client.get(CART, headers=headers).json()["total"]
+    assert total > 100
+    error(client.post(PREVIEW, headers=headers, json={"max_total": total - 1}), "BUDGET_EXCEEDED")
+    result = preview(client, headers, max_total=total)
+    assert result["budget_warning"] == result["summary"]["warning"]
+    assert result["budget_warning"]
+    # Placement rechecks the stored cap even if a catalog price changes after preview.
+    with Session(engine) as db, db.begin():
+        db.get(Dish, dish.id).price += 1
+    try:
+        error(place(client, headers, result["confirmation_id"]), "BUDGET_EXCEEDED")
+        assert orders(engine, headers) == 0
+    finally:
+        with Session(engine) as db, db.begin():
+            db.get(Dish, dish.id).price = dish.price
+
+
+def test_total_cap_applies_to_multiple_items_and_swaps(database):
+    engine, client = database
+    headers = identity(client)
+    first = dish_for(engine, veg="veg")
+    with Session(engine) as db:
+        second = db.scalar(select(Dish).where(Dish.restaurant_id == first.restaurant_id,
+                           Dish.id != first.id).order_by(Dish.price.desc()))
+    assert add(client, headers, first).status_code == 200
+    assert add(client, headers, second).status_code == 200
+    cap = first.price + second.price - 1
+    error(client.post(PREVIEW, headers=headers, json={"max_total": cap}), "BUDGET_EXCEEDED")
+    assert add(client, headers, first, quantity=0, mode="set").status_code == 200
+    assert add(client, headers, second, quantity=2, mode="set").status_code == 200
+    error(client.post(PREVIEW, headers=headers, json={"max_total": second.price * 2 - 1}), "BUDGET_EXCEEDED")
+
+
 @pytest.mark.parametrize("changes,selection,code", [
     ({"diet": "veg"}, {"veg": "nonveg"}, "DIET_RESTRICTION"),
     ({"allergens": ["milk"]}, {"allergen": "dairy"}, "ALLERGEN_RESTRICTION"),
