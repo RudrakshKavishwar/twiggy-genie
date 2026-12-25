@@ -201,6 +201,23 @@ def setup_legacy_pin(db: Session, phone: str, challenge_id: str, pin: str) -> st
     return issue_token(db, user.id)
 
 
+def reset_pin(db: Session, phone: str, challenge_id: str, pin: str) -> None:
+    phone = normalize_phone(phone)
+    challenge = _verified_challenge(db, challenge_id, phone, "reset_pin")
+    user = db.scalar(select(User).where(User.phone == phone).with_for_update())
+    if user is None:
+        fail("PIN_RESET_UNAVAILABLE", "PIN reset is unavailable.", "Check your number.", 401)
+    user.pin_hash = hasher.hash(pin)
+    user.pin_failed_attempts = 0
+    user.pin_locked_until = None
+    challenge.consumed_at = time.time()
+    for token in db.scalars(select(Token).where(Token.user_id == user.id)):
+        db.delete(token)
+    for other in db.scalars(select(OTPChallenge).where(
+            OTPChallenge.phone == phone, OTPChallenge.consumed_at.is_(None))):
+        other.consumed_at = time.time()
+
+
 def eval_user(db: Session, profile: EvalProfile) -> str:
     lat, lng = db.execute(select(func.avg(Restaurant.lat), func.avg(Restaurant.lng))
                           .where(Restaurant.city == profile.city)).one()

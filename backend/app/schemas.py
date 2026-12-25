@@ -84,7 +84,7 @@ def normalize_phone(value: str) -> str:
 
 class OTPRequest(Input):
     phone: str
-    purpose: Literal["signup", "login"]
+    purpose: Literal["signup", "login", "reset_pin"]
 
     @field_validator("phone")
     @classmethod

@@ -27,6 +27,33 @@ def request(client, phone, purpose):
     return body
 
 
+def test_reset_pin_requires_own_verified_reset_challenge(database, monkeypatch):
+    _, client = database
+    monkeypatch.setenv("OTP_RESEND_COOLDOWN_SECONDS", "0")
+    phone = "9234567890"
+    signup = request(client, phone, "signup")
+    assert client.post("/api/auth/otp/verify", json={"challenge_id": signup["challenge_id"], "otp": signup["demo_otp"]}).status_code == 200
+    created = client.post("/api/auth/signup", json={"phone": phone, "challenge_id": signup["challenge_id"],
+        "pin": "123456", "name": "Reset Test", "profile": PROFILE})
+    assert created.status_code == 201
+    login = request(client, phone, "login")
+    assert client.post("/api/auth/otp/verify", json={"challenge_id": login["challenge_id"], "otp": login["demo_otp"]}).status_code == 200
+    body = {"phone": phone, "challenge_id": login["challenge_id"], "pin": "654321"}
+    assert client.post("/api/auth/pin/reset", json=body).status_code == 401
+    reset = request(client, phone, "reset_pin")
+    body["challenge_id"] = reset["challenge_id"]
+    assert client.post("/api/auth/pin/reset", json=body).status_code == 401
+    assert client.post("/api/auth/otp/verify", json={"challenge_id": reset["challenge_id"], "otp": reset["demo_otp"]}).status_code == 200
+    assert client.post("/api/auth/pin/reset", json={**body, "phone": "9234567891"}).status_code == 401
+    assert client.post("/api/auth/pin/reset", json=body).status_code == 200
+    assert client.post("/api/auth/pin/reset", json=body).status_code == 401
+    assert client.get("/api/auth/me", headers={"Authorization": "Bearer " + created.json()["token"]}).status_code == 401
+    fresh = request(client, phone, "login")
+    assert client.post("/api/auth/otp/verify", json={"challenge_id": fresh["challenge_id"], "otp": fresh["demo_otp"]}).status_code == 200
+    body.update(challenge_id=fresh["challenge_id"])
+    assert client.post("/api/auth/login", json=body).status_code == 200
+
+
 def test_phone_signup_otp_pin_and_login(database, monkeypatch):
     _, client = database
     monkeypatch.setenv("OTP_RESEND_COOLDOWN_SECONDS", "0")

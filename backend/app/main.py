@@ -171,6 +171,12 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None, ser
         db.commit()
         return {"token": token}
 
+    @app.post("/api/auth/pin/reset")
+    def reset_pin(body: PinSetup, db: Session = Depends(session)):
+        auth.reset_pin(db, body.phone, body.challenge_id, body.pin)
+        db.commit()
+        return {"reset": True}
+
     @app.post("/api/eval/token", response_model=TokenResponse)
     def eval_token(body: EvalProfile, db: Session = Depends(session)):
         from backend.services.rate_limit import check_eval_limit

@@ -127,20 +127,22 @@ function Auth({ signup, onAuth, onBack }: { signup: boolean; onAuth: (token: str
   const [pin, setPin] = useState("");
   const [pinConfirm, setPinConfirm] = useState("");
   const [pinSetup, setPinSetup] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [challengeId, setChallengeId] = useState("");
   const [demoOtp, setDemoOtp] = useState("");
   const [name, setName] = useState("");
   const [profile, setProfile] = useState<Profile>(blank);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [locating, setLocating] = useState(false);
   function locate() { locateAddress(profile, setProfile, setError, setLocating); }
   async function next(event: React.FormEvent) {
-    event.preventDefault(); setBusy(true); setError("");
+    event.preventDefault(); setBusy(true); setError(""); setNotice("");
     try {
       if (step === 1) {
         const d = await request<{ challenge_id: string; demo: boolean; demo_otp?: string }>("/auth/otp/request", undefined, {
-          method: "POST", body: JSON.stringify({ phone, purpose: signup ? "signup" : "login" })
+          method: "POST", body: JSON.stringify({ phone, purpose: resetting ? "reset_pin" : signup ? "signup" : "login" })
         });
         setChallengeId(d.challenge_id); setDemoOtp(d.demo ? d.demo_otp || "" : ""); setOtp(""); setStep(2); return;
       }
@@ -149,6 +151,12 @@ function Auth({ signup, onAuth, onBack }: { signup: boolean; onAuth: (token: str
         setStep(3); return;
       }
       if (step === 3 && !signup) {
+        if (resetting) {
+          if (pin !== pinConfirm) { setError("PINs must match."); return; }
+          await request("/auth/pin/reset", undefined, { method: "POST", body: JSON.stringify({ phone, challenge_id: challengeId, pin }) });
+          setResetting(false); setPin(""); setPinConfirm(""); setChallengeId(""); setDemoOtp(""); setStep(1);
+          setNotice("PIN updated. Request a new OTP to sign in."); return;
+        }
         if (pinSetup && pin !== pinConfirm) { setError("PINs must match."); return; }
         try {
           const d = await request<{ token: string }>(pinSetup ? "/auth/pin/setup" : "/auth/login", undefined, {
@@ -171,17 +179,17 @@ function Auth({ signup, onAuth, onBack }: { signup: boolean; onAuth: (token: str
     } catch (e) { setError(e instanceof Error ? e.message : "We could not continue."); }
     finally { setBusy(false); }
   }
-  const titles = ["", "Your number, please.", "Check your messages.", signup || pinSetup ? "Set your PIN." : "Enter your PIN.", "What should we call you?",
+  const titles = ["", resetting ? "Reset your PIN." : "Your number, please.", "Check your messages.", signup || pinSetup || resetting ? "Set your PIN." : "Enter your PIN.", "What should we call you?",
     "Choose your diet.", "Any food allergies?", "Set your usual budget.", "Delivery location."];
   const descriptions = ["", "Enter your Indian mobile number to receive a one-time code.",
-    "Enter the six-digit code to keep going.", signup || pinSetup ? "Choose a private six-digit PIN." : "Enter your six-digit PIN to sign in.", "We’ll use your first name to greet you.",
+    "Enter the six-digit code to keep going.", signup || pinSetup || resetting ? "Choose a private six-digit PIN." : "Enter your six-digit PIN to sign in.", "We’ll use your first name to greet you.",
     "Genie will use this when finding dishes for you.", "Select anything you need Genie to avoid.",
     "Choose a suggested amount or enter your own.", "Detect your location or select a supported city."];
   const title = titles[step];
   const description = descriptions[step];
   return <main className="auth-screen">
     <header className="auth-top">
-      <button className="back-button" onClick={step === 1 ? onBack : () => {
+      <button className="back-button" onClick={step === 1 ? resetting ? () => { setResetting(false); setError(""); } : onBack : () => {
         setError("");
         if (step === 3) { setPin(""); setPinConfirm(""); setPinSetup(false); }
         if (step === 2) { setChallengeId(""); setDemoOtp(""); setOtp(""); }
@@ -202,12 +210,15 @@ function Auth({ signup, onAuth, onBack }: { signup: boolean; onAuth: (token: str
             value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ""))} placeholder="6-digit code"/></label>
           {demoOtp && <div className="demo-otp"><span>DEMO OTP</span><b>{demoOtp}</b><small>Shown for local testing</small></div>}</>}
         {step === 3 && <><label className="field-label">Six-digit PIN
-          <input autoFocus type="password" inputMode="numeric" autoComplete={signup || pinSetup ? "new-password" : "current-password"}
+          <input autoFocus type="password" inputMode="numeric" autoComplete={signup || pinSetup || resetting ? "new-password" : "current-password"}
             pattern="[0-9]{6}" minLength={6} maxLength={6} required value={pin}
             onChange={e => setPin(e.target.value.replace(/\D/g, ""))} placeholder="Enter PIN"/></label>
-          {(signup || pinSetup) && <label className="field-label">Confirm PIN
+          {(signup || pinSetup || resetting) && <label className="field-label">Confirm PIN
             <input type="password" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{6}" minLength={6}
-              maxLength={6} required value={pinConfirm} onChange={e => setPinConfirm(e.target.value.replace(/\D/g, ""))}/></label>}</>}
+              maxLength={6} required value={pinConfirm} onChange={e => setPinConfirm(e.target.value.replace(/\D/g, ""))}/></label>}
+          {!signup && !pinSetup && !resetting && <button type="button" className="back-button" onClick={() => {
+            setResetting(true); setStep(1); setPin(""); setPinConfirm(""); setChallengeId(""); setDemoOtp(""); setError(""); setNotice("");
+          }}>Forgot PIN?</button>}</>}
         {signup && step === 4 && <label className="field-label">Your name
           <input autoFocus required value={name} onChange={e => setName(e.target.value)} placeholder="What should Genie call you?"/></label>}
         {signup && step === 5 && <PreferenceStep profile={profile} setProfile={setProfile} section="diet"/>}
@@ -215,8 +226,9 @@ function Auth({ signup, onAuth, onBack }: { signup: boolean; onAuth: (token: str
         {signup && step === 7 && <PreferenceStep profile={profile} setProfile={setProfile} section="budget"/>}
         {signup && step === 8 && <AddressStep profile={profile} setProfile={setProfile} locate={locate} locating={locating}/>}
         {error && <p className="error" role="alert">{error}</p>}
+        {notice && <p role="status">{notice}</p>}
         <button className="button orange wide" disabled={busy}>{busy ? "One moment..." : step === 1 ? "Send OTP" :
-          step === 2 ? "Verify OTP" : step === total ? "Create my table" : "Continue"}<ArrowRight size={17}/></button>
+          step === 2 ? "Verify OTP" : resetting && step === 3 ? "Update PIN" : !signup && step === 3 ? "Log in" : step === total ? "Create my table" : "Continue"}<ArrowRight size={17}/></button>
       </form>
     </section>
   </main>;
