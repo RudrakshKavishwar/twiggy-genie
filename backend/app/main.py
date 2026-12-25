@@ -22,7 +22,7 @@ from backend.agent.api import chat_router
 from backend.agent.llm import create_model
 from backend.app.db import engine, initialize
 from backend.app.errors import fail
-from backend.app.models import Profile
+from backend.app.models import Profile, User
 from backend.app.schemas import (CartChange, CartView, Credentials, EvalProfile, MenuResponse, OrderView,
                                  OTPRequest, OTPResponse, OTPVerified, OTPVerify, PhoneLogin, PhoneOnly, PhoneOTPLogin, PhoneSignup,
                                  PlaceInput, PreviewInput, PreviewResponse, ProfileInput, SearchFilters,
@@ -149,6 +149,11 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None, ser
         token = auth.eval_user(db, body)
         db.commit()
         return {"token": token}
+
+    @app.get("/api/auth/me")
+    def account(current: Profile = Depends(current_profile), db: Session = Depends(session)):
+        user = db.get(User, current.user_id)
+        return {"name": user.name if user else None}
 
     @app.get("/api/profile", response_model=ProfileInput)
     def profile(current: Profile = Depends(current_profile)):

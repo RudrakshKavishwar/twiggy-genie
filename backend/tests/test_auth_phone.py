@@ -59,6 +59,13 @@ def test_web_login_can_use_verified_otp_without_pin(database, monkeypatch):
     logged = client.post("/api/auth/login/otp", json={"phone": "9012345678",
         "challenge_id": login_challenge["challenge_id"]})
     assert logged.status_code == 200, logged.text
+    headers = {"Authorization": "Bearer " + logged.json()["token"]}
+    assert client.get("/api/auth/me", headers=headers).json() == {"name": "OTP Login"}
+    assert client.get("/api/auth/me").status_code == 401
+    other = client.post("/api/eval/token", json={"diet": "veg", "allergens": [],
+                                                "city": "Pune", "budget": 500})
+    assert client.get("/api/auth/me", headers={
+        "Authorization": "Bearer " + other.json()["token"]}).json() == {"name": None}
 
 
 def test_otp_attempt_limit_and_resend_cooldown(database, monkeypatch):
