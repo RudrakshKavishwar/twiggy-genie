@@ -400,7 +400,7 @@ export default function Home() {
   }
   const beginCheckout = () => { if (busy) return; setCheckoutPreview(null); setPending(false); nav("checkout"); send("preview my order"); };
   return <div className="app-shell"><AppNav screen={screen} city={profile?.city} navigate={nav} logout={logout}/><main className="main-area"><header className="topbar"><div><p className="section-eyebrow">{screen === "home" ? "YOUR TABLE, YOUR RULES" : screen === "chat" ? "YOUR PERSONAL FOOD GENIE" : screen === "restaurants" ? "EXPLORE YOUR CITY" : screen === "restaurant" ? "SAFE MENU" : screen === "orders" ? "FOLLOW ALONG" : screen === "checkout" ? "SECURE CHECKOUT" : "MAKE IT YOURS"}</p><h1>{screen === "home" ? (displayName ? `Hello, ${displayName}.` : "Welcome back.") : screen === "chat" ? "Chat with Genie" : screen === "restaurants" ? "All restaurants" : screen === "restaurant" ? selectedRestaurant?.name : screen === "orders" ? "Your orders" : screen === "checkout" ? "Checkout" : "Your preferences"}</h1></div><div className="top-actions"><span className="desktop-city"><MapPin size={15}/> {profile?.city}</span><button className="cart-trigger" aria-label="Open cart" aria-haspopup="dialog" onClick={() => setCartSheet(true)}><ShoppingBag size={19}/><span>{cart?.items.reduce((count, item) => count + item.quantity, 0) || 0}</span></button><button className="avatar" aria-label="Open preferences" onClick={() => nav("profile")}><Settings2 size={17}/></button></div></header>{notice && <Toast onClose={() => setNotice("")}>{notice}</Toast>}
-    {screen === "home" && <HomeView restaurants={restaurants} profile={profile} suggestions={suggestions} onChat={prompt => { nav("chat"); if (prompt) void send(prompt); }} onRestaurants={() => nav("restaurants")} onOpen={openRestaurant} onAdd={addDish} onProfile={() => nav("profile")}/>} {screen === "restaurants" && token && profile && <RestaurantDirectory token={token} city={profile.city}
+    {screen === "home" && <HomeView restaurants={restaurants} profile={profile} suggestions={suggestions} onChat={prompt => { nav("chat"); if (prompt) void send(prompt); }} onRestaurants={() => nav("restaurants")} onOpen={openRestaurant} onAdd={addDish} onProfile={() => nav("profile")} onOrders={() => nav("orders")}/>} {screen === "restaurants" && token && profile && <RestaurantDirectory token={token} city={profile.city}
       initial={restaurants} renderCard={r => <RestaurantCard restaurant={r} onOpen={() => openRestaurant(r)}/>}/>}
     {screen === "restaurant" && <MenuView key={selectedRestaurant?.id} menu={menu}
       cart={cart} onBack={() => nav("restaurants")} onAdd={addDish} onChange={updateCart}/>}
@@ -409,10 +409,10 @@ export default function Home() {
   </div>;
 }
 
-function HomeView({ restaurants, profile, suggestions, onChat, onRestaurants, onOpen, onAdd, onProfile }: {
+function HomeView({ restaurants, profile, suggestions, onChat, onRestaurants, onOpen, onAdd, onProfile, onOrders }: {
   restaurants: Restaurant[]; profile: Profile | null; onChat: (prompt?: string) => void;
   suggestions: Suggestions | null;
-  onRestaurants: () => void; onOpen: (r: Restaurant) => void; onAdd: (d: Dish) => void; onProfile: () => void;
+  onRestaurants: () => void; onOpen: (r: Restaurant) => void; onAdd: (d: Dish) => void; onProfile: () => void; onOrders: () => void;
 }) {
   const popular = restaurants.flatMap(r => (r.dishes || []).map(d => ({ dish: d, restaurant: r })))
     .filter(({ dish }) => dish.price <= (profile?.budget || 500)).slice(0, 4);
@@ -422,7 +422,7 @@ function HomeView({ restaurants, profile, suggestions, onChat, onRestaurants, on
     { title: "Bring the heat", prompt: "Find me a spicy meal", theme: "chinese" as const },
     { title: "Sweet tooth", prompt: "Find me a safe dessert", theme: "dessert" as const },
   ];
-  return <section className="content home-content">
+  return <div className="discover-layout"><section className="content home-content">
     <div className="home-hero">
       <div className="hero-copy"><span className="hero-kicker">YOUR PERSONAL FOOD GENIE</span>
         <h2>What are we<br/><em>feeling today?</em></h2>
@@ -464,7 +464,25 @@ function HomeView({ restaurants, profile, suggestions, onChat, onRestaurants, on
       <button className="text-button" onClick={onRestaurants}>View all <ArrowRight size={15}/></button></div>
     <div className="restaurant-grid compact">{restaurants.slice(0, 3).map(r =>
       <RestaurantCard key={r.id} restaurant={r} onOpen={() => onOpen(r)}/>)}</div>
-  </section>;
+  </section>
+    <aside className="discover-rail" aria-label="Discover shortcuts">
+      <div className="discover-rail-card local-card">
+        <span className="rail-icon"><MapPin size={20}/></span>
+        <p className="section-eyebrow">YOUR CITY</p><h2>{profile?.city || "Your city"}</h2>
+        <p>{suggestions?.period ? `${label(suggestions.period)} picks` : "Explore food near you"}{suggestions?.weather ? ` · ${label(suggestions.weather)}` : ""}</p>
+        <button className="text-button" onClick={onProfile}>Edit preferences <ArrowRight size={15}/></button>
+      </div>
+      <div className="discover-rail-card"><span className="rail-icon"><Sparkles size={20}/></span>
+        <p className="section-eyebrow">QUICK ACTIONS</p><h2>Ask Genie</h2>
+        <div className="rail-actions">{[
+          ["Surprise me", "Suggest something"],
+          ["Meals under budget", `Show me meals under ${profile?.budget || 500}`],
+        ].map(([title, prompt]) => <button key={title} onClick={() => onChat(prompt)}>{title}<ArrowRight size={15}/></button>)}
+          <button onClick={onOrders}>View my orders <ArrowRight size={15}/></button></div>
+      </div>
+      <button className="rail-restaurants" onClick={onRestaurants}><Store size={19}/><span>Browse all restaurants</span><ArrowRight size={15}/></button>
+    </aside>
+  </div>;
 }
 
 function CheckoutView({ preview, cart, pending, busy, onConfirm, onNo, onBack, onRetry }: { preview: Cart | null; cart: Cart | null; pending: boolean; busy: boolean; onConfirm: () => void; onNo: () => void; onBack: () => void; onRetry: () => void }) { const [demoReady, setDemoReady] = useState(true); const summary = preview || cart; return <section className="checkout-page"><button className="back-link" onClick={onBack}><ArrowLeft size={15}/> Back to cart</button><div className="checkout-card"><div className="section-eyebrow">SECURE CHECKOUT</div><h2>Review your order</h2><p className="checkout-sub">Everything is checked against your Genie preferences before placement.</p>{summary ? <><div className="checkout-restaurant"><Store size={16}/> {summary.restaurant_name}</div><div className="checkout-items">{summary.items.map(item => <div key={item.dish_id}><span>{item.quantity} × {item.name}</span><b>{money(item.subtotal)}</b></div>)}</div><div className="checkout-total"><span>Total</span><strong>{money(summary.total)}</strong></div>{summary.eta_minutes !== null && <div className="eta"><Clock3 size={15}/> Estimated delivery <b>{Math.ceil(summary.eta_minutes)} min</b></div>}</> : <div className="checkout-loading">Preparing your safety-checked preview...</div>}{pending && summary && <DemoPayment ready={demoReady} onReady={setDemoReady}/>}{summary?.warning && <p className="checkout-high-value" role="note">{summary.warning}</p>}{pending && summary && summary.total > 2000 && <p className="checkout-high-value" role="note">High-value order · Orders above ₹2,000 require a second confirmation.</p>}{pending && <div className="checkout-confirm" role="group" aria-label="Confirm your order"><div className="checkout-confirm-heading"><span className="checkout-confirm-icon"><Check size={20}/></span><div><b>Ready to place your order?</b><span>Review the items and total above, then make your choice.</span></div></div><div className="checkout-confirm-actions"><button type="button" className="confirm-yes" onClick={onConfirm} disabled={busy || !demoReady}>Yes, place order <ArrowRight size={16}/></button><button type="button" className="confirm-no" onClick={onNo} disabled={busy}>Keep editing</button></div><p>We will only place it after you confirm.</p></div>}{busy && !pending && <p className="checkout-loading">Checking the cart…</p>}{!busy && !pending && summary && <div className="checkout-confirm"><p>We couldn’t prepare a confirmation. Review the cart or try the safety check again.</p><button type="button" className="confirm-yes" onClick={onRetry}>Retry checkout <ArrowRight size={16}/></button></div>}</div></section>; }
