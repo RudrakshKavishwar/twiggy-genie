@@ -778,3 +778,25 @@ def test_outage_handles_bare_diet_and_budget_request(live_chat, monkeypatch):
     assert cards and all(card["price"] <= 300 for card in cards)
     assert not done["cart"]["items"] and order_count(engine, token) == 0
     assert any(e["type"] == "provider_fallback" for e in events)
+
+
+def test_checkout_preview_and_confirmation_work_without_model(live_chat, monkeypatch):
+    async def unavailable(self, messages):
+        raise RuntimeError("provider unavailable")
+
+    monkeypatch.setattr(FakeModel, "ainvoke", unavailable)
+    base, engine = live_chat
+    token = identity(base)
+    search = httpx.get(base + "/api/restaurants/search", headers=headers(token)).json()
+    dish = next(d for r in search["restaurants"] for d in r["dishes"])
+    httpx.post(base + "/api/cart/items", headers=headers(token),
+               json={"dish_id": dish["id"], "quantity": 1}).raise_for_status()
+    session_id, events, done = chat(base, token, "preview my order")
+    assert done["pending_confirmation"]
+    assert not any(e["type"] == "error" for e in events)
+    assert order_count(engine, token) == 0
+    _, events, done = chat(base, token, "yes", session_id)
+    if done["pending_confirmation"]:
+        _, events, done = chat(base, token, "yes", session_id)
+    assert order_count(engine, token) == 1
+    assert not done["cart"]["items"]

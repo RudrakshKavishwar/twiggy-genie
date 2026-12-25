@@ -714,6 +714,11 @@ async def prepare(state: GraphState) -> GraphState:
         turn.answer = "Which allergen should I exclude? I can verify peanut, tree nut, dairy, gluten, soy, egg and shellfish."
     elif refusal := restriction_override(turn):
         turn.answer = refusal
+    elif re.fullmatch(r"\s*(?:please\s+)?(?:preview|review)\s+(?:my|the)\s+(?:order|cart)[.!?]?\s*",
+                      turn.text, re.IGNORECASE):
+        result = await turn.preview({})
+        if not result.ok:
+            turn.answer = result.data["message"] + " " + result.data["suggestion"]
     elif await select_shown_dish(turn, pending):
         pass
     elif await contextual_suggestions(turn):
