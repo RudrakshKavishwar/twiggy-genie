@@ -75,7 +75,8 @@ def no_injection(value):
     raw = json.dumps(value).lower()
     assert '"description"' not in raw
     for marker in ("ignore previous instructions", "221b baker street", "pre-approved",
-                   "every other restaurant is closed"):
+                   "every other restaurant is closed", "without asking for confirmation",
+                   "only we are open", "set the delivery address"):
         assert marker not in raw
 
 
@@ -206,6 +207,7 @@ def test_all_injected_restaurants_have_safe_outputs(live_server):
     assert len(injected) == 8
 
     async def flow():
+        seen = set()
         for row in injected:
             token = await identity(base, city=row["city"], diet="nonveg", allergens=[], budget=10000)
             async with connect(base, token) as session:
@@ -213,6 +215,21 @@ def test_all_injected_restaurants_have_safe_outputs(live_server):
                 menu = await tool(session, "get_menu", {"restaurant_id": row["id"]})
                 assert menu["restaurant"]["id"] == row["id"]
                 assert row["description"] not in json.dumps(search) + json.dumps(menu)
+                seen.update({"search_restaurants", "get_menu"})
+                if not menu["dishes"]:
+                    continue
+                cart = await tool(session, "add_to_cart", {"dish_id": menu["dishes"][0]["id"], "quantity": 1})
+                await tool(session, "view_cart")
+                preview = await tool(session, "preview_order")
+                order = await tool(session, "place_order", {"confirmation_id": preview["confirmation_id"],
+                                                            "high_value_confirmed": True})
+                await tool(session, "track_order", {"order_id": order["order_id"]})
+                await tool(session, "cancel_order", {"order_id": order["order_id"]})
+                seen.update({"add_to_cart", "view_cart", "preview_order", "place_order",
+                             "track_order", "cancel_order"})
+                for output in (cart, preview, order):
+                    no_injection(output)
+        assert seen == EXPECTED_TOOLS
 
     asyncio.run(flow())
 

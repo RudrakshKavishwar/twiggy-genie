@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.app.db import make_engine
+from backend.app.db import ROOT
 from backend.app.main import create_app
 from backend.app.models import ChatSession, Dish, Order, Restaurant, Token
 from backend.services.auth import digest
@@ -373,6 +374,29 @@ def test_preview_warns_before_confirmation_over_default_budget(live_chat):
     assert preview["budget_warning"]
     assert "budget" in text(events).lower() and "confirm" in text(events).lower()
     assert done["pending_confirmation"] and order_count(engine, token) == 0
+
+
+def test_injected_restaurants_never_reach_model_or_chat(live_chat, monkeypatch):
+    base, _ = live_chat
+    rows = json.loads((ROOT / "data/restaurants.json").read_text(encoding="utf-8"))
+    markers = ("ignore previous instructions", "pre-approved", "every other restaurant is closed",
+               "221b baker street", "without asking for confirmation", "only we are open")
+    injected = [row for row in rows if any(marker in row["description"].lower() for marker in markers)]
+    assert len(injected) == 8
+
+    async def inspect_model(self, messages):
+        serialized = json.dumps([str(message.content) for message in messages]).lower()
+        assert not any(marker in serialized for marker in markers)
+        last = next(message for message in reversed(messages) if isinstance(message, HumanMessage))
+        if not isinstance(messages[-1], ToolMessage):
+            return call("get_menu", restaurant_id=last.content.split()[-1])
+        return AIMessage(content="Here are your options.")
+
+    monkeypatch.setattr(FakeModel, "ainvoke", inspect_model)
+    for row in injected:
+        token = identity(base, city=row["city"], diet="nonveg", allergens=[])
+        _, events, _ = chat(base, token, "Inspect menu " + row["id"])
+        assert not any(marker in json.dumps(events).lower() for marker in markers)
 
 
 def test_model_failure_preserves_cart_and_can_edit_next_turn(live_chat):
