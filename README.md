@@ -325,6 +325,10 @@ Token usage was unavailable. The [published free rate](https://openrouter.ai/nvi
 is zero, but usage-based cost could not be calculated. The other 24 cases were not run.
 Earlier results below belong to a different run.
 
+### Provider outages and evaluation
+
+When the model is unavailable before any action, Genie can search the verified catalog for simple requests and offer safe cards. An exact unique match can proceed to preview, with the normal confirmation gate. Other requests remain unavailable. The stream still reports the provider error and marks the fallback, and the evaluator counts that turn as a failure. Daily limits are never retried. Reports include the backend URL, run time and fallback count.
+
 ### Gemini availability check
 
 With the configured `gemini-3.8-flash` key, Google's `models.list` returned HTTP 200 and listed `generateContent` support. A separate minimal generation request returned HTTP 503 `UNAVAILABLE`. The three-intent end-to-end smoke run (IDs 1, 2, 7; 30 seconds between cases) completed **0/3**: each called `view_cart`, then hit a model error before a model-selected tool call. It recorded **zero constraint violations**, p50/p95 latency **37.847/40.472 seconds**, no token usage metadata, and therefore no cost estimate. See [Gemini smoke report](evals/results/gemini_smoke_3/latest.md) and [trace JSON](evals/results/gemini_smoke_3/latest.json). A fresh Gemini 40-intent run was **not started**, since the three-case gate did not work. The Groq results below are a separate, earlier run and must not be combined with Gemini results.

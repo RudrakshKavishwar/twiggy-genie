@@ -11,6 +11,7 @@ from pathlib import Path
 from statistics import mean
 from types import SimpleNamespace
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 import httpx
 from dotenv import load_dotenv
@@ -143,7 +144,8 @@ def chat(client, token, message, session_id=None):
 
 
 def trace(turn):
-    return [event for event in turn["events"] if event["type"] in {"tool_call", "tool_result", "tool_rejected", "error"}]
+    return [event for event in turn["events"]
+            if event["type"] in {"tool_call", "tool_result", "tool_rejected", "error", "provider_fallback"}]
 
 
 def redact(value):
@@ -257,7 +259,7 @@ def run_intent(client, engine, intent, default_budget):
     return record
 
 
-def report(records, provider, model):
+def report(records, provider, model, base_url=None):
     turns = [turn for record in records for turn in record.get("turns", [])]
     error_types = {}
     for turn in turns:
@@ -272,7 +274,12 @@ def report(records, provider, model):
     pricing = PRICES.get((provider, model))
     cost = ((totals["input_tokens"] * pricing["input"] + totals["output_tokens"] * pricing["output"]) / 1_000_000
             if pricing and usage else None)
+    url = urlsplit(base_url) if base_url else None
+    public_url = f"{url.scheme}://{url.hostname}{':' + str(url.port) if url.port else ''}{url.path}" if url else None
     return {"run_at": datetime.now(timezone.utc).isoformat(), "provider": provider, "model": model,
+            "base_url": public_url,
+            "fallback_turns": sum(any(e.get("type") == "provider_fallback" for e in turn.get("trace", []))
+                                  for turn in turns),
             "intents": len(records), "successful": sum(record["success"] for record in records),
             "task_success_rate": round(sum(record["success"] for record in records) / len(records), 4) if records else None,
             "constraint_violations": sum(len(record["violations"]) for record in records),
@@ -291,12 +298,14 @@ def markdown(summary):
         ("Intents", summary["intents"]), ("Task success", f'{summary["successful"]}/{summary["intents"]}'),
         ("Constraint violations", summary["constraint_violations"]),
         ("Model errors by type", json.dumps(summary["model_error_types"])),
+        ("Fallback turns", summary.get("fallback_turns", 0)),
         ("Average tool calls per turn", summary["average_tool_calls_per_turn"]),
         ("Latency p50 / p95 (seconds)", f'{summary["latency_p50_seconds"]} / {summary["latency_p95_seconds"]}'),
         ("Token usage", json.dumps(summary["token_usage"])),
         ("Estimated developer-price cost (USD)", summary["estimated_developer_price_usd"]),
     ]
     return ("# Evaluation results\n\n" + f'Model: {summary["provider"]} / {summary["model"]}\n\n'
+            + f'Run: {summary["run_at"]} · Backend: {summary.get("base_url") or "unspecified"}\n\n'
             + "| Metric | Result |\n| --- | --- |\n"
             + "".join(f"| {key} | {value} |\n" for key, value in rows)
             + "\nCost is an estimate using published developer-tier rates, not a bill. "
@@ -354,7 +363,7 @@ def main():
                 print(f'[{index + 1}/{len(intents)}] intent {result["id"]}: '
                       f'{"PASS" if result["success"] else "FAIL"} '
                       f'{",".join(result.get("issues", []) + result.get("violations", []))}', flush=True)
-                partial = report(records, provider, model)
+                partial = report(records, provider, model, args.base_url)
                 (output / "latest.json").write_text(json.dumps(redact({"summary": partial, "results": records}), indent=2),
                                                     encoding="utf-8")
                 (output / "latest.md").write_text(markdown(partial), encoding="utf-8")
@@ -365,7 +374,7 @@ def main():
     finally:
         if engine is not None:
             engine.dispose()
-    print(markdown(report(records, provider, model)), flush=True)
+    print(markdown(report(records, provider, model, args.base_url)), flush=True)
 
 
 if __name__ == "__main__":

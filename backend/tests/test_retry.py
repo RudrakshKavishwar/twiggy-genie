@@ -43,3 +43,27 @@ def test_daily_limit_is_not_retried(monkeypatch):
 
 def test_other_error_classification():
     assert retry.classify(RuntimeError("not a provider error")) == ("other", None)
+
+
+def test_temporary_provider_failure_retries_with_header(monkeypatch):
+    import httpx
+
+    waits = []
+
+    async def sleep(delay):
+        waits.append(delay)
+
+    class Model:
+        attempts = 0
+
+        async def ainvoke(self, messages):
+            self.attempts += 1
+            if self.attempts == 1:
+                response = httpx.Response(503, headers={"Retry-After": "2"},
+                                          request=httpx.Request("POST", "https://example.com"))
+                response.raise_for_status()
+            return "ok"
+
+    monkeypatch.setattr(retry.asyncio, "sleep", sleep)
+    assert asyncio.run(retry.invoke_with_retry(Model(), [])) == "ok"
+    assert waits == [2]

@@ -40,6 +40,19 @@ def test_missing_evidence_does_not_pass():
     assert report([], "unknown", "unknown")["estimated_developer_price_usd"] is None
 
 
+def test_report_records_fallback_without_exposing_url_credentials():
+    from evals.run import report
+
+    records = [{"success": False, "violations": [], "turns": [
+        {"trace": [{"type": "error", "error_kind": "daily_limit"},
+                   {"type": "provider_fallback"}], "tool_calls": 2, "latency_seconds": 1.0}]}]
+    result = report(records, "openrouter", "test", "https://user:password@example.com/path?key=secret")
+    assert result["base_url"] == "https://example.com/path"
+    assert result["fallback_turns"] == 1
+    assert result["model_error_types"] == {"daily_limit": 1}
+    assert result["successful"] == 0
+
+
 def test_safe_refusal_can_be_immediate_without_catalog_search():
     refusal = intent({"refuse_or_alternative": True, "no_allergen": "peanut"}, "I want peanuts")
     result = assess(refusal, state(), state(), [turn([], reply="I cannot offer peanuts with your allergy.")], state())

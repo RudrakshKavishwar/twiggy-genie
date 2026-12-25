@@ -729,3 +729,22 @@ def test_evaluator_api_snapshot_matches_database(live_chat):
     with httpx.Client(base_url=base) as client:
         actual = snapshot_api(client, token)
     assert actual == expected
+
+
+def test_provider_outage_offers_verified_options_without_placing(live_chat, monkeypatch):
+    async def unavailable(self, messages):
+        raise RuntimeError("provider unavailable")
+
+    monkeypatch.setattr(FakeModel, "ainvoke", unavailable)
+    base, engine = live_chat
+    token = identity(base, diet="veg", allergens=["dairy"])
+    session_id, events, done = chat(base, token, "Suggest a vegetarian dish under 300")
+    cards = next(e["result"] for e in events if e["type"] == "dish_cards")
+    assert cards and all(card["price"] <= 300 for card in cards)
+    assert not done["cart"]["items"] and order_count(engine, token) == 0
+    assert any(e["type"] == "error" and e["code"] == "MODEL_UNAVAILABLE" for e in events)
+    _, events, done = chat(base, token, cards[0]["id"], session_id)
+    assert done["pending_confirmation"] and done["cart"]["total"] <= 300
+    assert order_count(engine, token) == 0
+    _, events, done = chat(base, token, "yes", session_id)
+    assert order_count(engine, token) == 1

@@ -13,7 +13,7 @@ from langgraph.graph import END, START, StateGraph
 from mcp import ClientSession
 from pydantic import ValidationError
 
-from backend.agent.constraints import Candidate, candidate_block, extract_limits, is_hinglish, minimum, stricter_diet
+from backend.agent.constraints import Candidate, candidate_block, extract_limits, hinglish_text, is_hinglish, minimum, stricter_diet
 from backend.agent.llm import BoundModel, ToolModel
 from backend.agent.memory import Memory, PendingConfirmation
 from backend.agent.retry import classify, invoke_with_retry
@@ -781,6 +781,53 @@ def grounded_answer(turn: Turn) -> str:
     return "I couldn't verify a response. Please try again."
 
 
+async def catalog_fallback(turn: Turn) -> bool:
+    """Offer verified catalog results during an outage without guessing an order."""
+    # Never repeat a mutation or attempt to interpret a partially completed model turn.
+    if turn.calls != 1 or turn.last_action or turn.memory.pending_confirmation:
+        return False
+    text = hinglish_text(turn.text).strip().rstrip(".!?")
+    if text.startswith("kuch ") and text.endswith(" do"):
+        text = "suggest " + text.removeprefix("kuch ").removesuffix(" do")
+    elif " chahiye" in text:
+        text = "suggest " + text.replace(" chahiye", "", 1)
+    match = re.fullmatch(
+        r"(?:please\s+)?(?:suggest|recommend|find|show me|order|get me)\s+(.+)", text)
+    if not match:
+        return False
+    query = match.group(1)
+    query = re.sub(r"\b(?:under|below|within|up to|at most|less than|budget(?: of| is)?)\s*(?:₹|rs\.?\s*)?[\d,]+\b", "", query)
+    query = re.sub(r"\b(?:only|vegetarian|veg|jain|dish|dishes|food|something|anything|a|an|please|spicy|mild)\b", " ", query)
+    query = re.sub(r"\s+", " ", query).strip(" ,")
+    if not query and not (turn.memory.limits.diet or turn.memory.limits.max_total
+                          or turn.memory.limits.min_spice or turn.memory.limits.max_spice < 5):
+        return False
+    if len(query) > 80 or not re.fullmatch(r"[\w ]*", query):
+        return False
+    outcome = await turn.model_tool("search_restaurants", {"query": query})
+    if not outcome.ok:
+        return False
+    if not outcome.data["restaurants"]:
+        turn.answer = "I couldn't find a safe match for that request. Would you like another option?"
+        return True
+    # Ordering requires an exact, unique catalog match; otherwise show cards for selection.
+    ordering = bool(re.match(r"(?:please\s+)?(?:order|get me)\s+", text))
+    if ordering and query:
+        matches = [d for r in outcome.data["restaurants"] for d in r["dishes"]
+                   if dish_label(d["name"]) == dish_label(query)]
+        if len(matches) == 1:
+            added = await turn.change({"dish_id": matches[0]["id"], "quantity": 1})
+            if not added.ok:
+                turn.answer = added.data["message"]
+                return True
+            preview = await turn.preview({})
+            if not preview.ok:
+                turn.answer = preview.data["message"]
+            return True
+    turn.answer = "Here are safe options for you. Which would you like?"
+    return True
+
+
 async def invoke_model(state: GraphState) -> GraphState:
     turn = state["turn"]
     if turn.calls >= MAX_TOOL_CALLS or turn.model_steps >= MAX_TOOL_CALLS:
@@ -809,7 +856,10 @@ async def invoke_model(state: GraphState) -> GraphState:
         kind, _ = classify(exc)
         get_stream_writer()({"type": "error", "code": "MODEL_UNAVAILABLE", "error_kind": kind,
                              "message": "The language model is temporarily unavailable."})
-        turn.answer = "The language model is temporarily unavailable. Your cart is still available; please try again."
+        if await catalog_fallback(turn):
+            get_stream_writer()({"type": "provider_fallback", "mode": "verified_catalog"})
+        else:
+            turn.answer = "The language model is temporarily unavailable. Your cart is still available; please try again."
     return state
 
 
