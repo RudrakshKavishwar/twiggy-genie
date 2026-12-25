@@ -748,3 +748,19 @@ def test_provider_outage_offers_verified_options_without_placing(live_chat, monk
     assert order_count(engine, token) == 0
     _, events, done = chat(base, token, "yes", session_id)
     assert order_count(engine, token) == 1
+
+
+def test_outage_parses_general_order_constraints_before_preview(live_chat, monkeypatch):
+    async def unavailable(self, messages):
+        raise RuntimeError("provider unavailable")
+
+    monkeypatch.setattr(FakeModel, "ainvoke", unavailable)
+    base, engine = live_chat
+    token = identity(base, diet="veg", allergens=["peanuts"], budget=500)
+    _, events, done = chat(base, token,
+                           "Order something spicy under 400 that arrives in 90 minutes, no peanuts, I am vegetarian")
+    assert done["pending_confirmation"]
+    assert 0 < done["cart"]["total"] <= 400
+    assert done["cart"]["eta_minutes"] <= 90
+    assert order_count(engine, token) == 0
+    assert any(e["type"] == "provider_fallback" for e in events)

@@ -327,6 +327,8 @@ Earlier results below belong to a different run.
 
 ### Provider outages and evaluation
 
+The [2026-12-25 live recheck](evals/results/live_recheck_3/latest.md) stopped after 1 of 3 cases with a daily OpenRouter limit. It scored 0/1 with zero recorded constraint violations. The deployed run had no fallback on that request. Token usage and cost were unavailable. This is a partial run, and the earlier 40-case results remain separate.
+
 When the model is unavailable before any action, Genie can search the verified catalog for simple requests and offer safe cards. An exact unique match can proceed to preview, with the normal confirmation gate. Other requests remain unavailable. The stream still reports the provider error and marks the fallback, and the evaluator counts that turn as a failure. Daily limits are never retried. Reports include the backend URL, run time and fallback count.
 
 ### Gemini availability check

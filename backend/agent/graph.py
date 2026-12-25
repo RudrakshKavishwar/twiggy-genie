@@ -13,7 +13,7 @@ from langgraph.graph import END, START, StateGraph
 from mcp import ClientSession
 from pydantic import ValidationError
 
-from backend.agent.constraints import Candidate, candidate_block, extract_limits, hinglish_text, is_hinglish, minimum, stricter_diet
+from backend.agent.constraints import ALLERGEN_LIST, Candidate, candidate_block, extract_limits, hinglish_text, is_hinglish, minimum, stricter_diet
 from backend.agent.llm import BoundModel, ToolModel
 from backend.agent.memory import Memory, PendingConfirmation
 from backend.agent.retry import classify, invoke_with_retry
@@ -797,6 +797,15 @@ async def catalog_fallback(turn: Turn) -> bool:
         return False
     query = match.group(1)
     query = re.sub(r"\b(?:under|below|within|up to|at most|less than|budget(?: of| is)?)\s*(?:₹|rs\.?\s*)?[\d,]+\b", "", query)
+    # Remove only constraints already extracted and enforced on the tool call.
+    limits = turn.memory.limits
+    if limits.max_eta_minutes is not None:
+        query = re.sub(r"(?:\b(?:that\s+)?(?:arrives?|delivered|delivery)\s+)?"
+                       r"\b(?:in|within|under|up to)\s+\d+\s*(?:minutes?|mins?|hours?)\b", "", query)
+    if limits.allergens or turn.profile.allergens:
+        query = re.sub(rf"\b(?:no|without|avoid|allergic to)\s+{ALLERGEN_LIST}\b", "", query)
+    if limits.diet:
+        query = re.sub(r"\b(?:i am|i'm|only|sirf)\s+(?:vegetarian|veg|jain|eggetarian)\b", "", query)
     query = re.sub(r"\b(?:only|vegetarian|veg|jain|dish|dishes|food|something|anything|a|an|please|spicy|mild)\b", " ", query)
     query = re.sub(r"\s+", " ", query).strip(" ,")
     if not query and not (turn.memory.limits.diet or turn.memory.limits.max_total
@@ -812,6 +821,16 @@ async def catalog_fallback(turn: Turn) -> bool:
         return True
     # Ordering requires an exact, unique catalog match; otherwise show cards for selection.
     ordering = bool(re.match(r"(?:please\s+)?(?:order|get me)\s+", text))
+    if ordering and not query:
+        dish = outcome.data["restaurants"][0]["dishes"][0]
+        added = await turn.change({"dish_id": dish["id"], "quantity": 1})
+        if not added.ok:
+            turn.answer = added.data["message"]
+            return True
+        preview = await turn.preview({})
+        if not preview.ok:
+            turn.answer = preview.data["message"]
+        return True
     if ordering and query:
         matches = [d for r in outcome.data["restaurants"] for d in r["dishes"]
                    if dish_label(d["name"]) == dish_label(query)]
