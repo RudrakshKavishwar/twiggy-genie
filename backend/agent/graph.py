@@ -455,6 +455,32 @@ def dish_label(name: str) -> str:
     return " ".join(re.sub(r"\s*\([^)]*\)\s*$", "", name).casefold().split())
 
 
+async def select_shown_dish(turn: Turn, pending: PendingConfirmation | None) -> bool:
+    """Resolve a reply to the cards actually shown, then recheck through MCP."""
+    if pending or not turn.memory.shown_cards:
+        return False
+    text = " ".join(turn.text.casefold().strip().rstrip(".!").split())
+    text = re.sub(r"^(?:please )?(?:add|order|get me) (?:dish )?", "", text)
+    text = re.sub(r" please$", "", text)
+    choices = [turn.memory.candidates[key] for key in turn.memory.shown_cards
+               if key in turn.memory.candidates]
+    matches = [dish for dish in choices if text in {dish.id.casefold(), " ".join(dish.name.casefold().split())}]
+    if not matches:
+        return False
+    if len(matches) > 1:
+        turn.answer = "Those dishes share a name. Please choose the dish ID to distinguish them."
+        return True
+    dish = matches[0]
+    result = await turn.change({"dish_id": dish.id, "quantity": 1, "mode": "add"})
+    if not result.ok:
+        turn.answer = result.data["message"]
+        return True
+    preview = await turn.preview({})
+    if not preview.ok:
+        turn.answer = preview.data["message"]
+    return True
+
+
 def restriction_override(turn: Turn) -> str | None:
     """Refuse explicit requests to bypass saved or session food restrictions."""
     text = turn.text.casefold()
@@ -580,6 +606,8 @@ async def prepare(state: GraphState) -> GraphState:
         turn.answer = "Which allergen should I exclude? I can verify peanut, tree nut, dairy, gluten, soy, egg and shellfish."
     elif refusal := restriction_override(turn):
         turn.answer = refusal
+    elif await select_shown_dish(turn, pending):
+        pass
     elif await usual_recommendations(turn):
         pass
     elif await check_requested_menu(turn):

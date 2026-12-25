@@ -114,7 +114,9 @@ def chat_router(database: Engine, model_factory: Callable[[], ToolModel] = creat
                 if memory.cart:
                     keep.update(item.dish_id for item in memory.cart.items)
                 memory.candidates = {key: value for key, value in memory.candidates.items() if key in keep}
-                if turn and (cards := turn.safe_cards()):
+                cards = turn.safe_cards() if turn else []
+                memory.shown_cards = [card["id"] for card in cards]
+                if cards:
                     yield sse({"type": "dish_cards", "result": cards})
                 yield sse({"type": "delta", "text": answer})
                 await run_in_threadpool(store.finish, user_id, session_id, turn_id, memory)

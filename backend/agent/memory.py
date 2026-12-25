@@ -24,6 +24,7 @@ class Memory(BaseModel):
     history: list[dict[str, str]] = Field(default_factory=list)
     candidates: dict[str, Candidate] = Field(default_factory=dict)
     last_results: list[str] = Field(default_factory=list)
+    shown_cards: list[str] = Field(default_factory=list)
     cart: CartView | None = None
     pending_confirmation: PendingConfirmation | None = None
     last_item: str | None = None
