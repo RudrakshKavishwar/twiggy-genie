@@ -7,5 +7,6 @@ __pycache__/
 *.db-*
 node_modules/
 .next/
+.next-preview/
 .env.local
 .env.*.local
