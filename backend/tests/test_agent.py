@@ -166,6 +166,28 @@ def confirmation(events):
                 if event["type"] == "tool_result" and event["name"] == "preview_order" and event["ok"])
 
 
+@pytest.mark.parametrize("question", ["whats there in non veg?", "Show me non-veg dishes", "What nonveg options are available?"])
+def test_broad_nonveg_browsing_respects_profile(live_chat, question):
+    base, engine = live_chat
+    token = identity(base, diet="nonveg", allergens=["peanut"], budget=500)
+    _, events, done = chat(base, token, question)
+    cards = next(event["result"] for event in events if event["type"] == "dish_cards")
+    assert cards and "non-veg" in text(events)
+    with Session(engine) as db:
+        for card in cards:
+            dish = db.get(Dish, card["id"])
+            assert dish.veg_type == "nonveg" and "peanut" not in dish.allergens and dish.price <= 500
+    assert not done["cart"]["items"] and order_count(engine, token) == 0
+
+
+def test_nonveg_browse_does_not_override_vegetarian_profile(live_chat):
+    base, _ = live_chat
+    _, events, done = chat(base, identity(base, diet="veg"), "whats there in non veg?")
+    assert "diet preferences" in text(events)
+    assert not any(event["type"] == "dish_cards" for event in events)
+    assert not done["cart"]["items"]
+
+
 @pytest.mark.parametrize("by_id", [False, True])
 def test_select_shown_dish_rechecks_and_previews(live_chat, by_id):
     base, engine = live_chat
