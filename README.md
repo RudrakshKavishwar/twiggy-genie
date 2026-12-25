@@ -29,6 +29,7 @@ curl -X POST 'https://twiggy-genie-ebon-one.vercel.app/api/eval/token' \
 | G1 streaming and trace | Partial | Live SSE and tool events verified; browser rendering not rechecked in the final audit. |
 | G2 preference memory | Done | Live “your usual” used order history. |
 | G3 live tracking | Partial | Live status SSE verified; final audit did not recheck browser rendering. |
+| Bonus Hinglish | Partial | Roman Hindi food, budget, diet, allergy and cart-edit phrases are supported with deterministic safety checks and short Hinglish templates. Fake-LLM tests cover these paths and two-step confirmation. Free-form Hindi and every possible error message are not fully localized. |
 
 ## AI usage log
 
