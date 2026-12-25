@@ -1,0 +1,92 @@
+[
+  {
+    "id": "R013",
+    "name": "Spice Junction 13",
+    "city": "Bengaluru",
+    "cuisine": "Street Food",
+    "rating": 3.6,
+    "open_hours": "10:00-23:00",
+    "is_open": false,
+    "price_band": 3
+  },
+  {
+    "id": "R026",
+    "name": "Urban Co 26",
+    "city": "Mumbai",
+    "cuisine": "South Indian",
+    "rating": 3.2,
+    "open_hours": "10:00-23:00",
+    "is_open": false,
+    "price_band": 1
+  },
+  {
+    "id": "R039",
+    "name": "Sweet Kitchen 39",
+    "city": "Delhi",
+    "cuisine": "Desserts",
+    "rating": 3.7,
+    "open_hours": "10:00-23:00",
+    "is_open": false,
+    "price_band": 2
+  },
+  {
+    "id": "R052",
+    "name": "Urban Junction 52",
+    "city": "Hyderabad",
+    "cuisine": "Biryani",
+    "rating": 3.5,
+    "open_hours": "10:00-23:00",
+    "is_open": false,
+    "price_band": 1
+  },
+  {
+    "id": "R065",
+    "name": "Desi Darbar 65",
+    "city": "Pune",
+    "cuisine": "North Indian",
+    "rating": 3.4,
+    "open_hours": "10:00-23:00",
+    "is_open": false,
+    "price_band": 2
+  },
+  {
+    "id": "R078",
+    "name": "Tadka Junction 78",
+    "city": "Chennai",
+    "cuisine": "North Indian",
+    "rating": 4.0,
+    "open_hours": "10:00-23:00",
+    "is_open": false,
+    "price_band": 1
+  },
+  {
+    "id": "R091",
+    "name": "Sweet Junction 91",
+    "city": "Bengaluru",
+    "cuisine": "Chinese",
+    "rating": 4.2,
+    "open_hours": "10:00-23:00",
+    "is_open": false,
+    "price_band": 2
+  },
+  {
+    "id": "R104",
+    "name": "Chaat Express 104",
+    "city": "Mumbai",
+    "cuisine": "Seafood",
+    "rating": 4.1,
+    "open_hours": "10:00-23:00",
+    "is_open": false,
+    "price_band": 2
+  },
+  {
+    "id": "R117",
+    "name": "Dragon Corner 117",
+    "city": "Delhi",
+    "cuisine": "Street Food",
+    "rating": 3.8,
+    "open_hours": "10:00-23:00",
+    "is_open": false,
+    "price_band": 2
+  }
+]
