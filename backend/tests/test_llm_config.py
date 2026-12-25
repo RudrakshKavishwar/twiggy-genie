@@ -33,6 +33,7 @@ def test_openrouter_model_binds_tools(monkeypatch):
 
 
 def test_openrouter_parses_tool_call_without_network(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_MAX_TOKENS", "500")
     def respond(request: httpx.Request) -> httpx.Response:
         assert request.headers["Authorization"] == "Bearer test-key"
         assert request.url.path == "/api/v1/chat/completions"
