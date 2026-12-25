@@ -791,6 +791,8 @@ async def catalog_fallback(turn: Turn) -> bool:
         text = "suggest " + text.removeprefix("kuch ").removesuffix(" do")
     elif " chahiye" in text:
         text = "suggest " + text.replace(" chahiye", "", 1)
+    elif re.match(r"^(?:something|anything)\b", text):
+        text = "suggest " + text
     match = re.fullmatch(
         r"(?:please\s+)?(?:suggest|recommend|find|show me|order|get me)\s+(.+)", text)
     if not match:

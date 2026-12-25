@@ -29,7 +29,7 @@ export type Order = {
 };
 export type StreamEvent = {
   type: string; session_id?: string; name?: string; arguments?: unknown; result?: unknown;
-  ok?: boolean; cart?: Cart | null; text?: string; message?: string;
+  ok?: boolean; cart?: Cart | null; text?: string; message?: string; code?: string;
   pending_confirmation?: boolean;
 };
 

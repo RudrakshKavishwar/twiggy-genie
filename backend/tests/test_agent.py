@@ -764,3 +764,17 @@ def test_outage_parses_general_order_constraints_before_preview(live_chat, monke
     assert done["cart"]["eta_minutes"] <= 90
     assert order_count(engine, token) == 0
     assert any(e["type"] == "provider_fallback" for e in events)
+
+
+def test_outage_handles_bare_diet_and_budget_request(live_chat, monkeypatch):
+    async def unavailable(self, messages):
+        raise RuntimeError("provider unavailable")
+
+    monkeypatch.setattr(FakeModel, "ainvoke", unavailable)
+    base, engine = live_chat
+    token = identity(base, diet="veg", allergens=["dairy"])
+    _, events, done = chat(base, token, "Something vegetarian under ₹300")
+    cards = next(e["result"] for e in events if e["type"] == "dish_cards")
+    assert cards and all(card["price"] <= 300 for card in cards)
+    assert not done["cart"]["items"] and order_count(engine, token) == 0
+    assert any(e["type"] == "provider_fallback" for e in events)
