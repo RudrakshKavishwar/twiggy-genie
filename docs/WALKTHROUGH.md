@@ -14,9 +14,9 @@ Descriptions are removed during seeding and never returned by catalog/MCP tools 
 
 ## Phone authentication
 
-Web signup and login use an Indian phone number and a six-digit OTP. The client requests a challenge, verifies the OTP, then completes signup with name and profile or logs in with the verified challenge. No PIN is required in the web flow. The legacy API still accepts a PIN for clients that use it; five wrong attempts temporarily lock it.
+Web signup asks for an Indian phone number, verifies a six-digit OTP, then sets and confirms a six-digit PIN before name and profile setup. Login verifies the phone OTP and checks the PIN. Existing phone accounts without a PIN must set one after OTP verification. OTP-only login is rejected. Five wrong PIN attempts lock login for 15 minutes.
 
-OTPs are hashed, expire in five minutes, allow five attempts and have a resend cooldown. In `DEMO_OTP` mode the code is returned and displayed on screen for testing. This does not send an SMS and is unsuitable for production authentication. A real sender must be configured before production use.
+PINs and OTPs are hashed with Argon2. OTPs expire after five minutes and allow five attempts. Sends and verifications are also rate limited per phone and client IP using database counters. Only `OTP_MODE=demo` returns the clearly labelled code for local testing. Other modes require `OTP_SENDER_MODULE` to provide a `send_otp(phone, code)` callable and never return the code. Configure trusted proxy handling and a real SMS sender before production use.
 
 ## A real evaluation failure
 

@@ -61,9 +61,10 @@ Open http://127.0.0.1:8000/docs in your browser. Ctrl+C stops the server. If pyt
 | --- | --- | --- |
 | POST | /api/auth/otp/request | Request a phone OTP (`purpose` is `signup` or `login`) |
 | POST | /api/auth/otp/verify | Verify the six-digit OTP |
-| POST | /api/auth/signup | Create a phone account after OTP verification and profile setup |
-| POST | /api/auth/login/otp | Log in with phone and a verified OTP challenge (web flow) |
-| POST | /api/auth/login | Legacy PIN login for API compatibility |
+| POST | /api/auth/signup | Create a phone account with verified OTP, six-digit PIN, name and profile |
+| POST | /api/auth/login | Log in with phone, verified OTP challenge and six-digit PIN |
+| POST | /api/auth/pin/setup | Set a PIN for a verified legacy phone account without one |
+| POST | /api/auth/login/otp | Rejects OTP-only login |
 | GET | /api/profile | Read your own profile |
 | PUT | /api/profile | Replace your own profile |
 | POST | /api/eval/token | Create a fresh evaluation user and token |
@@ -79,7 +80,7 @@ Open http://127.0.0.1:8000/docs in your browser. Ctrl+C stops the server. If pyt
 | POST | /api/orders/{order_id}/cancel | Cancel a placed or accepted order |
 | POST | /api/chat | Stream a Genie conversation turn |
 
-A signup profile contains name, city, lat, lng, diet, allergens and budget. The default local sender is `DEMO_OTP`; the returned response includes a clearly labelled demo code. This is a development limitation, not an SMS delivery service. To test without signup, run the following in a second PowerShell window:
+A signup profile contains name, city, lat, lng, diet, allergens and budget. Set `OTP_MODE=demo` locally to display the labelled demo code. This mode sends no SMS and must not be used in production. To test without signup, run the following in a second PowerShell window:
 
 ```powershell
 $body = @{diet="veg"; allergens=@("peanuts"); city="Bangalore"; budget=300} | ConvertTo-Json
@@ -94,7 +95,8 @@ Search supports query, cuisine, diet, veg, max_price, min_rating (restaurant rat
 
 - DATABASE_URL defaults to local SQLite. A PostgreSQL URL uses the psycopg driver.
 - TOKEN_TTL_SECONDS defaults to 86400.
-- OTP_MODE defaults to `DEMO_OTP`; demo responses show a six-digit code for local testing. Set a production sender implementation before using another mode. `OTP_RESEND_COOLDOWN_SECONDS` defaults to 30 and `PIN_LOCK_SECONDS` to 900.
+- Only `OTP_MODE=demo` returns the OTP. For production, set `OTP_SENDER_MODULE` to an importable Python module exposing `send_otp(phone, code)`. Missing or failing senders return 503. Never enable demo mode on a public deployment.
+- Argon2 protects PINs and OTPs. OTPs expire after five minutes with five attempts. Sends are limited to 5 per phone and 30 per IP per 15 minutes, and verifications to 20 per phone and 100 per IP per 15 minutes. Resend cooldown defaults to 30 seconds. Five wrong PINs lock login for 15 minutes. Configure the hosting proxy to supply the trusted client IP.
 - EVAL_RATE_LIMIT defaults to 60 requests per minute shared across instances through the database.
 - ENFORCE_OPEN_HOURS defaults to false. A closed restaurant is always blocked. Enable this setting to enforce scheduled hours in Asia/Kolkata, including overnight hours.
 - DELIVERY_KMPH defaults to 20. ETA uses the dish preparation time plus straight-line travel time.
