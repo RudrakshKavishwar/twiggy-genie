@@ -26,7 +26,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
   }, [open]);
-  return <dialog ref={ref} className="ui-sheet" onClose={onClose} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+  return <dialog ref={ref} className="ui-sheet" aria-label={title} onClose={onClose} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
     <div className="sheet-head"><h2>{title}</h2><Button className="icon-button" onClick={onClose} aria-label="Close sheet"><X size={20}/></Button></div>
     {children}
   </dialog>;
