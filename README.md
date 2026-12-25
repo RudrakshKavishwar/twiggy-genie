@@ -31,6 +31,15 @@ curl -X POST 'https://twiggy-genie-ebon-one.vercel.app/api/eval/token' \
 | G3 live tracking | Partial | Live status SSE verified; final audit did not recheck browser rendering. |
 | Bonus Hinglish | Partial | Tested Roman Hindi food, budget, diet, allergy, quantity/removal and clear confirmation phrases with a fake LLM, including the second high-value confirmation. Free-form Hindi and every error message are not fully localized. |
 | Bonus time and weather | Done | Discover and Genie use policy-filtered suggestions; Open-Meteo conditions are cached in the database for 15 minutes. Tests cover time buckets, filtering and offline fallback. |
+| Bonus voice ordering | Partial | Browser speech recognition fills the editable composer and optional speech synthesis reads short replies. Browser support and microphone behavior require manual verification. |
+
+### Voice manual checklist
+
+- Open chat in a browser supporting Web Speech and allow microphone access.
+- Select English or Hindi, dictate a request, edit the transcript and send it yourself.
+- Dictate “yes” after a preview and check that the transcript appears as a user message before placement. Repeat with an order above ₹2,000 and verify the second confirmation.
+- Enable spoken replies, reload to check the mute preference, and verify traces and errors are not read aloud.
+- Check the unsupported-browser notice and denied microphone permission. Speech processing depends on the browser and may use its vendor’s service.
 
 ## AI usage log
 

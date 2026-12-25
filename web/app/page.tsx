@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import ChatReply from "../components/ChatReply";
+import VoiceControls from "../components/VoiceControls";
 import FoodIllustration from "../components/FoodIllustration";
 import CuisineArt, { avatarTone, cuisineTheme } from "../components/CuisineArt";
 import RestaurantDirectory from "../components/RestaurantDirectory";
@@ -476,6 +477,7 @@ function ChatView({ trackedOrders, messages, input, setInput, send, busy, pendin
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
+  const replyIndex = messages.reduce((last, message, index) => message.role === "assistant" && message.text ? index : last, -1);
   useEffect(() => {
     const el = scrollRef.current;
     if (el && follow.current) el.scrollTop = el.scrollHeight;
@@ -511,6 +513,8 @@ function ChatView({ trackedOrders, messages, input, setInput, send, busy, pendin
           <b>Order #{item.order_id.slice(0, 8)}</b><span>{item.status.replaceAll("_", " ").toLowerCase()}</span>
         </div>)}
       </div>
+      <VoiceControls input={input} setInput={setInput} busy={busy}
+        reply={replyIndex >= 0 ? messages[replyIndex].text : ""} replyIndex={replyIndex}/>
       <form className="composer" onSubmit={e => { e.preventDefault(); send(input); }}>
         <input aria-label="Message Genie" value={input} onChange={e => setInput(e.target.value)} disabled={busy}
           placeholder="Ask Genie anything about food…"/>

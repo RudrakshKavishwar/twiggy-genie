@@ -349,3 +349,7 @@ button:active:not(:disabled) { transform:translateY(1px); }
 /* Text uses the darker accent on light surfaces. */
 .text-button,.back-link,.card-title>span,.history-card-end>span { color:var(--orange-600); }
 .checkout-confirm-actions .confirm-yes,.checkout-confirm-actions .confirm-yes:hover:not(:disabled) { color:var(--plum-950); }
+.voice-controls { display:flex; align-items:center; gap:8px; padding:0 16px 8px; flex-wrap:wrap; }
+.voice-controls .voice-button { border:1px solid var(--border, #ded3df); border-radius:10px; background:white; color:var(--plum-800); padding:8px; display:inline-flex; }
+.voice-controls select { border:1px solid var(--border, #ded3df); border-radius:10px; padding:7px; background:white; color:var(--plum-800); }
+.voice-note { color:var(--plum-700); padding:0 16px 8px; }
