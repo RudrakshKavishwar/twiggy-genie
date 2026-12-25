@@ -37,7 +37,8 @@ export default function VoiceControls({ input, setInput, busy, reply, replyIndex
     lastReply.current = replyIndex;
     if (!speech || !reply || !window.speechSynthesis) return;
     const short = reply.trim();
-    if (short.length > 240 || /error|unavailable|couldn.t|failed|trace|https?:|[{}]/i.test(short)) return;
+    const safeReply = /^(?:Here are safe options|Your cart is |Confirm this order\?|This order exceeds Rs\. 2000|Order placed!|Aapka cart|Ye safe options|Kya ye order|Order Rs\. 2000|Order place ho gaya)/i;
+    if (short.length > 240 || !safeReply.test(short) || /error|unavailable|couldn.t|failed|trace|https?:|[{}]/i.test(short)) return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(short);
     utterance.lang = language;
