@@ -96,6 +96,7 @@ class Turn:
     blocked_dishes: list[dict] = field(default_factory=list)
     last_action: tuple[str, dict] | None = None
     output_retried: bool = False
+    model_calls: set[str] = field(default_factory=set)
 
     def reject(self, name: str, code: str, message: str) -> Outcome:
         data = error(code, message)
@@ -674,7 +675,7 @@ def grounded_answer(turn: Turn) -> str:
 async def invoke_model(state: GraphState) -> GraphState:
     turn = state["turn"]
     if turn.calls >= MAX_TOOL_CALLS or turn.model_steps >= MAX_TOOL_CALLS:
-        turn.answer = "I reached the tool limit for this turn. " + item_text(turn.memory.cart)
+        turn.answer = "I couldn’t finish checking that request. " + item_text(turn.memory.cart) + " Please try a smaller change."
         return state
     try:
         if turn.bound_model is None:
@@ -727,12 +728,21 @@ async def execute_tools(state: GraphState) -> GraphState:
     message = turn.messages[-1]
     for call in message.tool_calls:
         if turn.calls >= MAX_TOOL_CALLS:
-            turn.answer = "I reached the tool limit for this turn. " + item_text(turn.memory.cart)
+            turn.answer = "I couldn’t finish checking that request. " + item_text(turn.memory.cart) + " Please try a smaller change."
             break
         name, arguments = call["name"], call["args"]
+        signature = json.dumps([name, arguments], sort_keys=True, separators=(",", ":"))
+        if signature in turn.model_calls:
+            turn.answer = "I couldn’t complete that action. " + item_text(turn.memory.cart) + " What would you like to change?"
+            break
+        turn.model_calls.add(signature)
         result = await turn.model_tool(name, arguments)
         turn.messages.append(ToolMessage(content=model_result(name, result), tool_call_id=call["id"],
                                          name=name, status="success" if result.ok else "error"))
+        if not result.ok and turn.answer is None:
+            turn.answer = f"{result.data['message']} {result.data['suggestion']}"
+        if name == "search_restaurants" and turn.no_match and turn.answer is None:
+            turn.answer = "I couldn’t find a safe match. Would you like to try another dish?"
         if turn.answer is not None:
             break  # Successful preview always ends this turn, even if the model requested more tools.
     return state
