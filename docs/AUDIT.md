@@ -43,3 +43,7 @@ The earlier browser checks above are historical. The final read-only audit confi
 The live backend returned a tool error for a valid cart preview and HTTP 500 for group and suggestion endpoints during the latest check. The live health and token endpoints and authenticated MCP discovery worked. These observations supersede the historical PASS entries above for current live checkout. The live database schema could not be inspected because the local PostgreSQL hostname did not resolve.
 
 The backend now checks and upgrades missing additive tables and confirmation constraints on Vercel. Existing confirmations are expired when the constraints column is added. Local regression tests cover an older SQLite schema; PostgreSQL migration and live checkout require verification after deployment. The full live eval remains incomplete.
+
+## Evaluation update · 2026-12-25
+
+The fresh local Gemini `gemini-3.5-flash-lite` run completed 40/40 with zero recorded constraint violations and no model errors or fallback turns. It used a temporary SQLite database, real MCP transport and a 15-second case delay. See [the report](../evals/results/gemini_repair_full40/latest.md). This does not replace a live deployment evaluation.

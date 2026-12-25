@@ -25,7 +25,7 @@ curl -X POST 'https://twiggy-genie-ebon-one.vercel.app/api/eval/token' \
 | M3 authenticated MCP | Done | Live client exercised all eight tools and confirmation traps. |
 | M4 Genie | Done | Live clarification, edits, preview and yes; automated swap tests. |
 | M5 safety | Done | Policy tests and live allergen, diet and city refusals. |
-| M6 evaluation | Partial | Latest live run stopped at a daily provider limit after 1 of 25 cases. |
+| M6 evaluation | Done locally | Fresh Gemini run completed 40/40 with zero recorded violations; latest live run remains partial. |
 | G1 streaming and trace | Partial | Live SSE and tool events verified; browser rendering not rechecked in the final audit. |
 | G2 preference memory | Done | Live “your usual” used order history. |
 | G3 live tracking | Partial | Live status SSE verified; final audit did not recheck browser rendering. |
@@ -314,40 +314,34 @@ The web app proxies /api requests to BACKEND_URL, which defaults to http://127.0
 
 ## Phase 6 evaluation
 
-### Latest live run · 24 December 2026
+### Latest completed run · Gemini
 
-The [live run report](docs/LIVE_EVAL.md) stopped after intent 1 of 25 when OpenRouter reported a daily limit.
-Model `nvidia/nemotron-3.5-lightning:free`, provider OpenRouter, endpoint
-`https://twiggy-genie-web-ashen.vercel.app` (Vercel API proxy).
-Result 0/1 success, 0 recorded violations, 1.00 tool calls/turn, 0.813s p50/p95.
-Token usage was unavailable. The [published free rate](https://openrouter.ai/nvidia/nemotron-3.5-lightning:free)
-is zero, but usage-based cost could not be calculated. The other 24 cases were not run.
-Earlier results below belong to a different run.
-
-### Provider outages and evaluation
-
-The [2026-12-25 live recheck](evals/results/live_recheck_3/latest.md) stopped after 1 of 3 cases with a daily OpenRouter limit. It scored 0/1 with zero recorded constraint violations. The deployed run had no fallback on that request. Token usage and cost were unavailable. This is a partial run, and the earlier 40-case results remain separate.
-
-When the model is unavailable before any action, Genie can search the verified catalog for simple requests and offer safe cards. An exact unique match can proceed to preview, with the normal confirmation gate. Other requests remain unavailable. The stream still reports the provider error and marks the fallback, and the evaluator counts that turn as a failure. Daily limits are never retried. Reports include the backend URL, run time and fallback count.
-
-### Gemini availability check
-
-With the configured `gemini-3.8-flash` key, Google's `models.list` returned HTTP 200 and listed `generateContent` support. A separate minimal generation request returned HTTP 503 `UNAVAILABLE`. The three-intent end-to-end smoke run (IDs 1, 2, 7; 30 seconds between cases) completed **0/3**: each called `view_cart`, then hit a model error before a model-selected tool call. It recorded **zero constraint violations**, p50/p95 latency **37.847/40.472 seconds**, no token usage metadata, and therefore no cost estimate. See [Gemini smoke report](evals/results/gemini_smoke_3/latest.md) and [trace JSON](evals/results/gemini_smoke_3/latest.json). A fresh Gemini 40-intent run was **not started**, since the three-case gate did not work. The Groq results below are a separate, earlier run and must not be combined with Gemini results.
-
-Run `python evals/run.py --limit 5` for a smoke test, or omit `--limit` for all 40 intents. `--delay` sets seconds between cases; the default is `EVAL_DELAY_SECONDS=10`. The backend must be running against the same `DATABASE_URL`; `--ids` selects comma-separated intent IDs. Each intent gets a fresh user. The evaluator checks persisted carts and orders and MCP tool traces, then saves JSON and Markdown under `evals/results/`. Use one `LLM_MODEL` for both backend and runner and a fresh output directory for each run.
-
-The latest completed 40-case run was recorded in Git on 21 December 2026. It used Groq `openai/gpt-oss-20b` and a five-second delay. It attempted all 40 intents with these results; see [full per-intent results](evals/results/phase6_final_40/latest.md) and [JSON traces](evals/results/phase6_final_40/latest.json).
+The fresh local end-to-end run used `gemini-3.5-flash-lite` with Gemini, a temporary SQLite database,
+the real MCP client and 15 seconds between cases. It is a local result, not a live deployment score.
+The report recorded 2026-12-25 UTC. All 40 intents were attempted in one run.
+[Markdown report](evals/results/gemini_repair_full40/latest.md) · [JSON traces](evals/results/gemini_repair_full40/latest.json)
 
 | Metric | Result |
 | --- | --- |
-| Task success | 23/40 |
+| Task success | 40/40 |
 | Constraint violations | 0 recorded |
-| Average tool calls per turn | 1.63 |
-| Latency p50 / p95 | 5.081 / 8.746 seconds |
-| Tokens (input / output / total) | 56,729 / 6,376 / 63,105 |
-| Estimated developer-price cost | $0.011939 |
+| Model errors / fallback turns | 0 / 0 |
+| Average tool calls per turn | 2.21 |
+| Latency p50 / p95 | 2.594 / 10.964 seconds |
+| Tokens (input / output / total) | 84,620 / 1,591 / 86,211 |
+| Estimated developer-price cost | $0.029364 |
 
-The prior JSON contains 17 generic `MODEL_UNAVAILABLE` events. Its type breakdown is: per-minute **unverifiable**, daily **unverifiable**, other **unverifiable**, and unclassified **17**. The exception type and headers were not saved, so those cases cannot be assigned retrospectively. The new run of previously errored IDs reached intent 7 and classified its 429 as `daily_limit`; the batch was stopped. This is not a new 40-intent score. Once the quota resets, run those IDs with `--ids 7,9,16,22,23,27,28,29,30,31,33,34,35,36,37,38,40`, then run all 40 in a fresh directory. Do not combine results from separate runs. The zero violation count above covers the prior evaluator checks; it is not proof that every natural-language answer was correct. The cost uses the developer price table and is not a bill.
+Cost is an estimate from the repository price table, not a bill. The evaluator checks persisted state
+and tool traces; it cannot establish the correctness of every sentence. Live deployment and provider
+availability can differ. The earlier [Groq run](evals/results/phase6_final_40/latest.md) scored
+23/40 with 17 chat errors and remains a separate historical result. Earlier [live OpenRouter](evals/results/live_recheck_3/latest.md)
+and [Gemini smoke](evals/results/gemini_smoke_3/latest.md) runs were incomplete or unsuccessful.
+
+Run `python evals/run.py --limit 5` for a smoke test or omit `--limit` for all 40 intents.
+Use `--delay` to pace requests and a fresh `--output-dir` for each run. For a deployed API use
+`--base-url YOUR_BACKEND_URL --state-api`. The runner reads provider and model from health and stops
+on a classified daily limit. Keep results from different runs separate.
+
 ### Your usual
 
 Ask Genie “What’s my usual?” to see up to three frequently ordered dishes from your last ten orders.
