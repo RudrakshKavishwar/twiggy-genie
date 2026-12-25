@@ -4,19 +4,35 @@ Twiggy Genie provides a seeded restaurant catalog, policy-safe cart and order AP
 
 ## Deployment
 
-Replace these placeholders with your deployed URLs after setup.
+- Web — `https://twiggy-genie-web-ashen.vercel.app`
+- Backend — `https://twiggy-genie-ebon-one.vercel.app`
+- MCP — `https://twiggy-genie-ebon-one.vercel.app/mcp`
 
-- Web — `https://YOUR-VERCEL-PROJECT.vercel.app`
-- Backend — `https://YOUR-BACKEND-PROJECT.vercel.app`
-- MCP — `https://YOUR-BACKEND-PROJECT.vercel.app/mcp`
-
-Follow the [Vercel deployment guide](docs/DEPLOY.md). To request a test token, replace the backend hostname in this command. Keep the returned token private.
+Follow the [Vercel deployment guide](docs/DEPLOY.md). Keep the returned test token private.
 
 ```bash
-curl -X POST 'https://YOUR-BACKEND-PROJECT.vercel.app/api/eval/token' \
+curl -X POST 'https://twiggy-genie-ebon-one.vercel.app/api/eval/token' \
   -H 'Content-Type: application/json' \
   -d '{"diet":"veg","allergens":[],"city":"Bengaluru","budget":500}'
 ```
+
+## Feature status
+
+| Requirement | Status | Evidence |
+| --- | --- | --- |
+| M1 auth, profile, isolation | Done | Auth and isolation tests; web uses phone and OTP. |
+| M2 commerce and simulator | Done | Catalog, cart and lifecycle tests. |
+| M3 authenticated MCP | Done | Live client exercised all eight tools and confirmation traps. |
+| M4 Genie | Done | Live clarification, edits, preview and yes; automated swap tests. |
+| M5 safety | Done | Policy tests and live allergen, diet and city refusals. |
+| M6 evaluation | Partial | Latest live run stopped at a daily provider limit after 1 of 25 cases. |
+| G1 streaming and trace | Partial | Live SSE and tool events verified; browser rendering not rechecked in the final audit. |
+| G2 preference memory | Done | Live “your usual” used order history. |
+| G3 live tracking | Partial | Live status SSE verified; final audit did not recheck browser rendering. |
+
+## AI usage log
+
+Codex built most of the code from a spec I wrote with Claude's help. Claude helped with planning, prompts and deployment guidance. I reviewed the work, tested the live app and MCP server myself, and chose the architecture decisions.
 
 ## Local setup (Windows PowerShell)
 
@@ -167,6 +183,39 @@ npx --yes @modelcontextprotocol/inspector@0.18.0 --cli http://127.0.0.1:8000/mcp
 Phase 3 verification passed all 36 tests, including the PostgreSQL race test, and the Inspector CLI listed all eight tools successfully.
 
 
+### Connect remote clients
+
+1. Request a token from the live backend in PowerShell and copy it locally. This endpoint creates a fresh test user.
+
+```powershell
+$body = @{diet="veg"; allergens=@("peanuts"); city="Pune"; budget=500} | ConvertTo-Json
+$token = (Invoke-RestMethod -Method Post -Uri https://twiggy-genie-ebon-one.vercel.app/api/eval/token -ContentType application/json -Body $body).token
+Set-Clipboard -Value "Bearer $token"
+```
+
+2. For Inspector, run `npx --yes @modelcontextprotocol/inspector@0.18.0`. Select Streamable HTTP, enter `https://twiggy-genie-ebon-one.vercel.app/mcp`, add and enable an Authorization custom header, paste the complete copied value, then Connect and select List Tools.
+3. For Cursor, open Settings > MCP > Add new MCP server. Add the configuration below, replacing YOUR_TEST_TOKEN with the token only, without the Bearer prefix. Save, enable the server and check its tools in MCP settings.
+4. For Claude Desktop, open Settings > Developer > Edit Config. Add the same server under `mcpServers`, replacing the placeholder. Save and restart Claude Desktop, then check the tool list.
+
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://twiggy-genie-ebon-one.vercel.app/mcp", "--header", "Authorization: Bearer YOUR_TEST_TOKEN"]
+    }
+  }
+}
+```
+
+Keep this configuration private and replace the token when it expires. Use Node.js with npx installed. The test token is separate from Inspector's proxy token.
+
+For a shell with curl, request a token with
+
+```bash
+curl -X POST 'https://twiggy-genie-ebon-one.vercel.app/api/eval/token' -H 'Content-Type: application/json' -d '{"diet":"veg","allergens":["peanuts"],"city":"Pune","budget":500}'
+```
+
 ## Genie agent (Phase 4)
 
 Genie calls the seven model-visible MCP commerce tools through Streamable HTTP using the authenticated user's bearer token. The eighth tool, place_order, is available only to the deterministic confirmation gate in the graph. A successful preview ends the turn and displays the exact cart, total and ETA before asking the user to confirm. Only a clear yes in the next message can place the order. Orders above Rs. 2000 require two separate yes messages. Other replies clear the pending confirmation. Cart changes, profile changes and expiry also invalidate the server-side confirmation.
@@ -232,7 +281,7 @@ Phase 4 verification passed all 53 tests with the PostgreSQL concurrency test en
 
 ## Web app
 
-Start the Python backend first, including the Groq or Gemini key configured above. Open a second PowerShell terminal in the project folder:
+Start the Python backend first, including the selected provider key configured above. Open a second PowerShell terminal in the project folder:
 
 ```powershell
 cd web
@@ -240,7 +289,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. Create an account with your city, coordinates, dietary preferences and allergens, or sign in to an existing account. The app shows chat activity and live cart updates, and tracks an order using its order ID. Profile coordinates initially use the city centre and can be edited for the delivery location.
+Open http://localhost:3000. Create an account with your city, coordinates, dietary preferences and allergens, or sign in to an existing account. The app shows chat activity and live cart updates, and tracks orders from order history and live status updates. Profile coordinates initially use the city centre and can be edited for the delivery location.
 
 The web app proxies /api requests to BACKEND_URL, which defaults to http://127.0.0.1:8000. To point the web server at another backend, copy web/.env.example to web/.env.local and edit BACKEND_URL. Restart Next.js after changing it. Keep the backend private .env and API keys out of the frontend configuration.
 
@@ -262,7 +311,7 @@ With the configured `gemini-3.8-flash` key, Google's `models.list` returned HTTP
 
 Run `python evals/run.py --limit 5` for a smoke test, or omit `--limit` for all 40 intents. `--delay` sets seconds between cases; the default is `EVAL_DELAY_SECONDS=10`. The backend must be running against the same `DATABASE_URL`; `--ids` selects comma-separated intent IDs. Each intent gets a fresh user. The evaluator checks persisted carts and orders and MCP tool traces, then saves JSON and Markdown under `evals/results/`. Use one `LLM_MODEL` for both backend and runner and a fresh output directory for each run.
 
-The final measured run used Groq `openai/gpt-oss-20b` and a five-second delay. It completed 40/40 intents with these results; see [full per-intent results](evals/results/phase6_final_40/latest.md) and [JSON traces](evals/results/phase6_final_40/latest.json).
+The latest completed 40-case run was recorded in Git on 21 December 2026. It used Groq `openai/gpt-oss-20b` and a five-second delay. It attempted all 40 intents with these results; see [full per-intent results](evals/results/phase6_final_40/latest.md) and [JSON traces](evals/results/phase6_final_40/latest.json).
 
 | Metric | Result |
 | --- | --- |
