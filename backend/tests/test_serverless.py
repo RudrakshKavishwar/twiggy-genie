@@ -8,6 +8,51 @@ from backend.app.main import create_app
 from backend.tests.test_agent import FakeModel, order_count
 
 
+def test_serverless_upgrades_missing_bonus_tables(tmp_path):
+    from sqlalchemy import inspect, text
+    from backend.app.db import ensure_bonus_schema
+
+    engine = make_engine(f"sqlite:///{tmp_path / 'migration.db'}")
+    initialize(engine)
+    with engine.begin() as connection:
+        for name in ("group_items", "group_participants", "group_carts", "weather_cache"):
+            connection.execute(text(f"DROP TABLE {name}"))
+    app = create_app(engine, model_factory=FakeModel, serverless=True)
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 200
+        assert client.get("/api/groups").status_code == 401
+        response = client.post("/api/eval/token", json={
+            "diet": "veg", "allergens": [], "city": "Pune", "budget": 500})
+        token = response.json()["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        dishes = client.get("/api/restaurants/search", headers=headers).json()["restaurants"][0]["dishes"]
+        assert client.post("/api/cart/items", headers=headers,
+                           json={"dish_id": dishes[0]["id"], "quantity": 1}).status_code == 200
+        assert client.post("/api/orders/preview", headers=headers, json={}).status_code == 200
+        assert client.get("/api/groups", headers=headers).status_code == 200
+    ensure_bonus_schema(engine)
+    assert {"weather_cache", "group_carts", "group_participants", "group_items"} <= set(inspect(engine).get_table_names())
+    engine.dispose()
+
+
+def test_bonus_schema_adds_missing_columns_without_dropping_rows(tmp_path):
+    from sqlalchemy import inspect, text
+    from backend.app.db import ensure_bonus_schema
+
+    engine = make_engine(f"sqlite:///{tmp_path / 'old-schema.db'}")
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE group_carts (id VARCHAR(36) PRIMARY KEY)"))
+        connection.execute(text("INSERT INTO group_carts (id) VALUES ('existing')"))
+        connection.execute(text("CREATE TABLE confirmations (id TEXT PRIMARY KEY, expires_at FLOAT NOT NULL)"))
+        connection.execute(text("INSERT INTO confirmations VALUES ('old', 9999999999)"))
+    ensure_bonus_schema(engine)
+    assert {"max_total", "constraints"} <= {c["name"] for c in inspect(engine).get_columns("group_carts")}
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM group_carts")).scalar() == "existing"
+        assert connection.execute(text("SELECT expires_at FROM confirmations")).scalar() == 0
+    engine.dispose()
+
+
 def test_serverless_stream_confirmation_and_shared_limit(tmp_path, monkeypatch):
     engine = make_engine(f"sqlite:///{tmp_path / 'serverless.db'}")
     initialize(engine)

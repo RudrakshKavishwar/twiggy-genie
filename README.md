@@ -44,7 +44,7 @@ curl -X POST 'https://twiggy-genie-ebon-one.vercel.app/api/eval/token' \
 
 ### Bonus deployment
 
-No new API keys or environment variables are required. Keep the backend's existing PostgreSQL `DATABASE_URL` and the web project's `BACKEND_URL` configured. Before deploying, run `python -m backend.app.db` with the intended database configured to create the additive weather and group tables. The command also refreshes the seeded catalog. Redeploy both Vercel projects.
+No new API keys or environment variables are required. Keep the backend's existing PostgreSQL `DATABASE_URL` and the web project's `BACKEND_URL` configured. Run `python -m backend.app.db` with the intended database configured to initialize or refresh the catalog. The backend also creates missing additive weather and group tables on startup requests if its database role has DDL permission. Redeploy the backend after upgrading.
 
 Create a share link from **Order with friends** in a non-empty cart. Friends join with a display name and food restrictions. The owner reviews and merges the current group version, then uses normal checkout and its confirmation prompts. Invitations are bearer capabilities, so share them privately. A revoked or expired invitation cannot accept changes.
 

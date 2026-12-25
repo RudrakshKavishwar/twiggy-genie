@@ -1,6 +1,7 @@
-"""Check a running deployment without printing its bearer token."""
+"""Check a deployment with a fresh test user. Never place an order or print tokens."""
 import asyncio
 import os
+import sys
 
 import httpx
 from mcp import ClientSession
@@ -20,8 +21,44 @@ async def main():
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 tools = await session.list_tools()
-                print(f"Health and token OK. Authenticated MCP tools: {len(tools.tools)}")
+                expected = {"search_restaurants", "get_menu", "add_to_cart", "view_cart",
+                            "preview_order", "place_order", "track_order", "cancel_order"}
+                if {tool.name for tool in tools.tools} != expected or not all(
+                    tool.inputSchema and tool.outputSchema for tool in tools.tools
+                ):
+                    raise RuntimeError("MCP schemas")
+                result = await session.call_tool("search_restaurants", {})
+                if result.isError or not result.structuredContent:
+                    raise RuntimeError("Search")
+                dishes = [dish for restaurant in result.structuredContent["restaurants"]
+                          for dish in restaurant["dishes"] if dish["price"] > 101]
+                if not dishes:
+                    raise RuntimeError("No suitable test dish")
+                added = await session.call_tool("add_to_cart", {"dish_id": dishes[0]["id"], "quantity": 20})
+                if added.isError:
+                    raise RuntimeError("Cart")
+                limited = await session.call_tool("preview_order", {"max_total": 300})
+                preview = await session.call_tool("preview_order", {})
+                if not limited.isError or preview.isError or not preview.structuredContent:
+                    raise RuntimeError("Preview or budget")
+                if not preview.structuredContent["requires_high_value_confirmation"]:
+                    raise RuntimeError("High-value flag")
+                refused = await session.call_tool("place_order", {
+                    "confirmation_id": preview.structuredContent["confirmation_id"],
+                    "high_value_confirmed": False,
+                })
+                if not refused.isError:
+                    raise RuntimeError("High-value confirmation")
+                for path in ("/api/groups", "/api/suggestions"):
+                    check = await http.get(base + path)
+                    check.raise_for_status()
+                print("Health, token, eight MCP schemas, cart, budget, preview, high-value refusal, "
+                      "groups and suggestions OK. No order placed.")
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except Exception as exc:
+        print("Deployment check failed:", type(exc).__name__)
+        sys.exit(1)

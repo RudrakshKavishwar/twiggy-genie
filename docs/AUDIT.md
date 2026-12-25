@@ -37,3 +37,9 @@ This audit checked the local app at desktop and mobile widths, the running Pytho
 | Submission: public repo, docs, tests, deployment, no secrets | PARTIAL | GitHub repository was publicly readable; README, ARCHITECTURE.md, walkthrough and tests exist. No live Render/Vercel URLs were found, and the local branch was ahead of the remote at audit time. No `.env` was tracked or found in 147 scanned Git blob objects by common secret patterns. A pattern scan cannot prove absence of every possible secret. |
 
 The earlier browser checks above are historical. The final read-only audit confirmed public repository access, live web and backend responses, and the live MCP tool checks. README deployment links and connection instructions have since been updated. The latest live eval remains incomplete.
+## Deployment repair verification — 2026-12-25
+
+
+The live backend returned a tool error for a valid cart preview and HTTP 500 for group and suggestion endpoints during the latest check. The live health and token endpoints and authenticated MCP discovery worked. These observations supersede the historical PASS entries above for current live checkout. The live database schema could not be inspected because the local PostgreSQL hostname did not resolve.
+
+The backend now checks and upgrades missing additive tables and confirmation constraints on Vercel. Existing confirmations are expired when the constraints column is added. Local regression tests cover an older SQLite schema; PostgreSQL migration and live checkout require verification after deployment. The full live eval remains incomplete.

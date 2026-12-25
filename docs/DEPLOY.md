@@ -7,7 +7,7 @@ Use two projects connected to the same Git repository. Set their Root Directorie
 1. Open your Neon project and select the database intended for Twiggy Genie.
 2. Copy its pooled connection string privately. Keep the SSL settings.
 3. From the repository root, set `DATABASE_URL` in your private local `.env`, install `backend/requirements.txt` with Python 3.13, then run `python -m backend.app.db` once. This creates tables, applies the existing additive migrations and upserts the catalog. Back up an existing database before running it.
-4. Keep the connection string out of Git. The function never seeds or migrates during requests.
+4. Keep the connection string out of Git. The function does not seed during requests. On Vercel it checks for the additive weather and group tables and creates missing ones when needed. The database role needs DDL permission for this upgrade. PostgreSQL upgrades are serialized with a transaction advisory lock. Back up existing databases before upgrading.
 
 ## 2. Create the backend project
 

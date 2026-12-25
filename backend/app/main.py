@@ -20,7 +20,7 @@ from starlette.routing import Route
 
 from backend.agent.api import chat_router
 from backend.agent.llm import create_model
-from backend.app.db import engine, initialize
+from backend.app.db import engine, ensure_bonus_schema, initialize
 from backend.app.errors import fail
 from backend.app.group_api import group_router
 from backend.app.models import OTPChallenge, Profile, User
@@ -49,6 +49,17 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None, ser
                 yield
 
     app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
+    if serverless:
+        @app.middleware("http")
+        async def ensure_deployed_schema(request: Request, call_next):
+            try:
+                await run_in_threadpool(ensure_bonus_schema, database)
+            except Exception as exc:
+                import logging
+                logging.getLogger(__name__).error("Schema readiness failed: %s", type(exc).__name__)
+                return JSONResponse(status_code=503, content={"code": "SCHEMA_UNAVAILABLE",
+                    "message": "Database schema is unavailable.", "suggestion": "Contact the service operator."})
+            return await call_next(request)
     origins = [origin.strip() for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if origin.strip()]
     if origins:
         app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST", "PUT", "OPTIONS"],

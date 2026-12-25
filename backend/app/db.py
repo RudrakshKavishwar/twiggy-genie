@@ -9,7 +9,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool, StaticPool
 
-from backend.app.models import Base, Dish, Restaurant
+from backend.app.models import Base, Confirmation, Dish, GroupCart, GroupItem, GroupParticipant, Restaurant, WeatherCache
 
 ROOT = Path(__file__).resolve().parents[2]
 if not os.getenv("VERCEL"):
@@ -53,6 +53,7 @@ def initialize(engine) -> None:
             if engine.dialect.name == "postgresql":
                 connection.execute(text("ALTER TABLE users ALTER COLUMN email DROP NOT NULL"))
             connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_phone ON users (phone)"))
+    ensure_bonus_schema(engine)
     with Session(engine) as db, db.begin():
         for filename, model in (("restaurants.json", Restaurant), ("dishes.json", Dish)):
             rows = json.loads((ROOT / "data" / filename).read_text(encoding="utf-8"))
@@ -75,6 +76,39 @@ def configured_url() -> str:
 
 
 engine = make_engine(configured_url())
+
+
+def ensure_bonus_schema(database) -> None:
+    """Apply only additive bonus migrations, serialized across PostgreSQL instances."""
+    tables = [Confirmation.__table__, WeatherCache.__table__, GroupCart.__table__, GroupParticipant.__table__, GroupItem.__table__]
+    with database.begin() as connection:
+        if database.dialect.name == "postgresql":
+            ready = connection.execute(text("""
+                SELECT to_regclass('weather_cache') IS NOT NULL
+                   AND to_regclass('group_carts') IS NOT NULL
+                   AND to_regclass('group_participants') IS NOT NULL
+                   AND to_regclass('group_items') IS NOT NULL
+                   AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('group_carts')
+                               AND attname = 'constraints' AND NOT attisdropped)
+                   AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('group_carts')
+                               AND attname = 'max_total' AND NOT attisdropped)
+                   AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('confirmations')
+                               AND attname = 'constraints' AND NOT attisdropped)
+            """)).scalar()
+            if ready:
+                return
+            connection.execute(text("SELECT pg_advisory_xact_lock(714032891)"))
+        Base.metadata.create_all(connection, tables=tables, checkfirst=True)
+        columns = {column["name"] for column in inspect(connection).get_columns("group_carts")}
+        if "max_total" not in columns:
+            connection.execute(text("ALTER TABLE group_carts ADD COLUMN max_total INTEGER"))
+        if "constraints" not in columns:
+            connection.execute(text("ALTER TABLE group_carts ADD COLUMN constraints JSON NOT NULL DEFAULT '{}'"))
+        confirmation_columns = {column["name"] for column in inspect(connection).get_columns("confirmations")}
+        if "constraints" not in confirmation_columns:
+            connection.execute(text("ALTER TABLE confirmations ADD COLUMN constraints JSON NOT NULL DEFAULT '{}'"))
+            # Old confirmations did not bind the requested limits. Require a fresh preview.
+            connection.execute(text("UPDATE confirmations SET expires_at = 0"))
 
 if __name__ == "__main__":
     initialize(engine)
