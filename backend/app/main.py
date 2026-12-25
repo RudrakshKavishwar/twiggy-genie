@@ -6,7 +6,7 @@ import time
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Query
+from fastapi import Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -22,10 +22,10 @@ from backend.agent.api import chat_router
 from backend.agent.llm import create_model
 from backend.app.db import engine, initialize
 from backend.app.errors import fail
-from backend.app.models import Profile, User
+from backend.app.models import OTPChallenge, Profile, User
 from backend.app.schemas import (CartChange, CartView, Credentials, EvalProfile, MenuResponse, OrderView,
                                  OTPRequest, OTPResponse, OTPVerified, OTPVerify, PhoneLogin, PhoneOnly, PhoneOTPLogin, PhoneSignup,
-                                 PlaceInput, PreviewInput, PreviewResponse, ProfileInput, SearchFilters,
+                                 PinSetup, PlaceInput, PreviewInput, PreviewResponse, ProfileInput, SearchFilters,
                                  SearchResponse, Signup, TokenResponse)
 from backend.mcp.server import MCPHttpEndpoint
 from backend.services import auth, catalog, commerce
@@ -89,27 +89,36 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None, ser
             fail("UNAUTHORIZED", "Bearer token required.", "Sign in first.", 401)
         return auth.authenticate(db, credentials.credentials)
 
-    @app.post("/api/auth/otp/request", response_model=OTPResponse)
-    def request_otp(body: OTPRequest, db: Session = Depends(session)):
+    def otp_limit(db: Session, action: str, phone: str | None, request: Request):
+        from backend.services.rate_limit import check_otp_limit
+        check_otp_limit(db, action, phone, request.client.host if request.client else "unknown")
+
+    @app.post("/api/auth/otp/request", response_model=OTPResponse, response_model_exclude_none=True)
+    def request_otp(body: OTPRequest, request: Request, db: Session = Depends(session)):
+        otp_limit(db, "send", body.phone, request)
         result = auth.request_otp(db, body.phone, body.purpose)
         db.commit()
         return result
 
     @app.post("/api/auth/otp/verify", response_model=OTPVerified)
-    def verify_otp(body: OTPVerify, db: Session = Depends(session)):
+    def verify_otp(body: OTPVerify, request: Request, db: Session = Depends(session)):
+        challenge = db.get(OTPChallenge, body.challenge_id)
+        otp_limit(db, "verify", challenge.phone if challenge else None, request)
         challenge = auth.verify_otp(db, body.challenge_id, body.otp)
         db.commit()
         return {"challenge_id": challenge.id, "verified": True}
 
     # Named aliases keep the two-step web flow discoverable in API clients.
-    @app.post("/api/auth/signup/request-otp", response_model=OTPResponse)
-    def signup_request_otp(body: PhoneOnly, db: Session = Depends(session)):
+    @app.post("/api/auth/signup/request-otp", response_model=OTPResponse, response_model_exclude_none=True)
+    def signup_request_otp(body: PhoneOnly, request: Request, db: Session = Depends(session)):
+        otp_limit(db, "send", body.phone, request)
         result = auth.request_otp(db, body.phone, "signup")
         db.commit()
         return result
 
-    @app.post("/api/auth/login/request-otp", response_model=OTPResponse)
-    def login_request_otp(body: PhoneOnly, db: Session = Depends(session)):
+    @app.post("/api/auth/login/request-otp", response_model=OTPResponse, response_model_exclude_none=True)
+    def login_request_otp(body: PhoneOnly, request: Request, db: Session = Depends(session)):
+        otp_limit(db, "send", body.phone, request)
         result = auth.request_otp(db, body.phone, "login")
         db.commit()
         return result
@@ -139,6 +148,12 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None, ser
     @app.post("/api/auth/login/otp", response_model=TokenResponse)
     def login_with_otp(body: PhoneOTPLogin, db: Session = Depends(session)):
         token = auth.phone_otp_login(db, body.phone, body.challenge_id)
+        db.commit()
+        return {"token": token}
+
+    @app.post("/api/auth/pin/setup", response_model=TokenResponse)
+    def setup_pin(body: PinSetup, db: Session = Depends(session)):
+        token = auth.setup_legacy_pin(db, body.phone, body.challenge_id, body.pin)
         db.commit()
         return {"token": token}
 

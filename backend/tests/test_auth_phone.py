@@ -1,7 +1,10 @@
 import pytest
+import time
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 from backend.app.db import make_engine
 from backend.app.main import create_app
+from backend.app.models import OTPChallenge, User
 
 
 @pytest.fixture(scope="module")
@@ -45,20 +48,27 @@ def test_phone_signup_otp_pin_and_login(database, monkeypatch):
     assert client.get("/api/profile", headers={"Authorization": "Bearer " + logged.json()["token"]}).status_code == 200
 
 
-def test_web_login_can_use_verified_otp_without_pin(database, monkeypatch):
-    _, client = database
+def test_legacy_account_requires_pin_setup_after_otp(database, monkeypatch):
+    engine, client = database
     monkeypatch.setenv("OTP_RESEND_COOLDOWN_SECONDS", "0")
     challenge = request(client, "9012345678", "signup")
     assert client.post("/api/auth/otp/verify", json={"challenge_id": challenge["challenge_id"],
                                                      "otp": challenge["demo_otp"]}).status_code == 200
     assert client.post("/api/auth/signup", json={"phone": "9012345678", "challenge_id": challenge["challenge_id"],
-        "name": "OTP Login", "profile": PROFILE}).status_code == 201
+        "pin": "123456", "name": "OTP Login", "profile": PROFILE}).status_code == 201
+    with Session(engine) as db, db.begin():
+        db.query(User).filter(User.phone == "9012345678").one().pin_hash = None
     login_challenge = request(client, "9012345678", "login")
     assert client.post("/api/auth/otp/verify", json={"challenge_id": login_challenge["challenge_id"],
                                                      "otp": login_challenge["demo_otp"]}).status_code == 200
     logged = client.post("/api/auth/login/otp", json={"phone": "9012345678",
         "challenge_id": login_challenge["challenge_id"]})
-    assert logged.status_code == 200, logged.text
+    assert logged.status_code == 401 and logged.json()["code"] == "PIN_REQUIRED"
+    body = {"phone": "9012345678", "challenge_id": login_challenge["challenge_id"], "pin": "123456"}
+    assert client.post("/api/auth/login", json=body).json()["code"] == "PIN_SETUP_REQUIRED"
+    logged = client.post("/api/auth/pin/setup", json=body)
+    assert logged.status_code == 200
+    assert client.post("/api/auth/pin/setup", json=body).status_code == 401
     headers = {"Authorization": "Bearer " + logged.json()["token"]}
     assert client.get("/api/auth/me", headers=headers).json() == {"name": "OTP Login"}
     assert client.get("/api/auth/me").status_code == 401
@@ -92,13 +102,74 @@ def test_pin_locks_after_five_wrong_attempts(database, monkeypatch):
     client.post("/api/auth/otp/verify", json={"challenge_id": challenge["challenge_id"], "otp": challenge["demo_otp"]})
     assert client.post("/api/auth/signup", json={"phone": "9987654321", "challenge_id": challenge["challenge_id"],
         "pin": "654321", "name": "Lock Test", "profile": PROFILE}).status_code == 201
+    login_otp = request(client, "9987654321", "login")
+    client.post("/api/auth/otp/verify", json={"challenge_id": login_otp["challenge_id"], "otp": login_otp["demo_otp"]})
     for _ in range(5):
-        login_otp = request(client, "9987654321", "login")
-        client.post("/api/auth/otp/verify", json={"challenge_id": login_otp["challenge_id"], "otp": login_otp["demo_otp"]})
         assert client.post("/api/auth/login", json={"phone": "9987654321", "challenge_id": login_otp["challenge_id"],
             "pin": "000000"}).status_code == 401
-    locked_otp = request(client, "9987654321", "login")
-    client.post("/api/auth/otp/verify", json={"challenge_id": locked_otp["challenge_id"], "otp": locked_otp["demo_otp"]})
-    locked = client.post("/api/auth/login", json={"phone": "9987654321", "challenge_id": locked_otp["challenge_id"],
+    locked = client.post("/api/auth/login", json={"phone": "9987654321", "challenge_id": login_otp["challenge_id"],
         "pin": "654321"})
     assert locked.status_code == 423 and locked.json()["code"] == "PIN_LOCKED"
+    engine, _ = database
+    with Session(engine) as db, db.begin():
+        user = db.query(User).filter(User.phone == "9987654321").one()
+        assert user.pin_hash.startswith("$argon2")
+        assert 890 < user.pin_locked_until - time.time() <= 900
+        user.pin_locked_until = time.time() - 1
+    assert client.post("/api/auth/login", json={"phone": "9987654321",
+        "challenge_id": login_otp["challenge_id"], "pin": "654321"}).status_code == 200
+
+
+def test_otp_is_hashed_and_expires(database, monkeypatch):
+    engine, client = database
+    monkeypatch.setenv("OTP_RESEND_COOLDOWN_SECONDS", "0")
+    challenge = request(client, "9234567890", "signup")
+    with Session(engine) as db, db.begin():
+        stored = db.get(OTPChallenge, challenge["challenge_id"])
+        assert stored.otp_hash.startswith("$argon2") and challenge["demo_otp"] not in stored.otp_hash
+        assert 295 < stored.expires_at - time.time() <= 300
+        stored.expires_at = time.time() - 1
+    response = client.post("/api/auth/otp/verify", json={"challenge_id": challenge["challenge_id"],
+                                                       "otp": challenge["demo_otp"]})
+    assert response.json()["code"] == "OTP_EXPIRED"
+
+
+def test_non_demo_never_returns_code_and_requires_sender(database, monkeypatch):
+    _, client = database
+    from backend.services import auth
+    sent = []
+    monkeypatch.setenv("OTP_MODE", "production")
+    monkeypatch.setattr(auth, "deliver_otp", lambda phone, code: sent.append((phone, code)))
+    response = client.post("/api/auth/otp/request", json={"phone": "9345678901", "purpose": "signup"})
+    assert response.status_code == 200 and sent
+    assert response.json()["demo"] is False and "demo_otp" not in response.json()
+
+
+def test_missing_sender_fails_closed(database, monkeypatch):
+    _, client = database
+    monkeypatch.setenv("OTP_MODE", "production")
+    monkeypatch.delenv("OTP_SENDER_MODULE", raising=False)
+    response = client.post("/api/auth/otp/request", json={"phone": "9345678902", "purpose": "signup"})
+    assert response.status_code == 503 and response.json()["code"] == "OTP_SENDER_UNAVAILABLE"
+
+
+def test_send_and_verify_limits_are_persisted(database, monkeypatch):
+    engine, client = database
+    from backend.services.rate_limit import check_otp_limit
+    from fastapi import HTTPException
+    monkeypatch.setenv("OTP_RESEND_COOLDOWN_SECONDS", "0")
+    for _ in range(5):
+        request(client, "9456789012", "signup")
+    blocked = client.post("/api/auth/otp/request", json={"phone": "9456789012", "purpose": "login"})
+    assert blocked.status_code == 429 and blocked.json()["code"] == "RATE_LIMITED"
+    with Session(engine) as db:
+        for _ in range(20):
+            check_otp_limit(db, "verify", "9567890123", "test-ip-a")
+        with pytest.raises(HTTPException) as exc:
+            check_otp_limit(db, "verify", "9567890123", "test-ip-b")
+        assert exc.value.status_code == 429
+        for _ in range(30):
+            check_otp_limit(db, "send", None, "test-ip-c")
+        with pytest.raises(HTTPException) as exc:
+            check_otp_limit(db, "send", None, "test-ip-c")
+        assert exc.value.status_code == 429

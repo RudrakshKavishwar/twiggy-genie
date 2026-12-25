@@ -1,11 +1,12 @@
 import hashlib
+import importlib
 import os
 import secrets
 import time
 from uuid import uuid4
 
 from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError
+from argon2.exceptions import InvalidHashError, VerifyMismatchError
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
@@ -45,8 +46,20 @@ def create_user(db: Session, email: str, password_hash: str | None, profile: Pro
     return issue_token(db, user.id)
 
 
-def _otp_digest(challenge_id: str, otp: str) -> str:
-    return digest(f"{challenge_id}:{otp}")
+def _otp_secret(challenge_id: str, otp: str) -> str:
+    return f"{challenge_id}:{otp}"
+
+
+def deliver_otp(phone: str, value: str) -> None:
+    """Load a configured sender callable. Never silently discard a production OTP."""
+    module = os.getenv("OTP_SENDER_MODULE", "").strip()
+    try:
+        sender = getattr(importlib.import_module(module), "send_otp") if module else None
+        if not callable(sender):
+            raise RuntimeError("Sender not configured")
+        sender(phone, value)
+    except Exception:
+        fail("OTP_SENDER_UNAVAILABLE", "OTP delivery is unavailable.", "Try again later.", 503)
 
 
 def request_otp(db: Session, phone: str, purpose: str) -> dict:
@@ -80,12 +93,10 @@ def request_otp(db: Session, phone: str, purpose: str) -> dict:
         challenge.expires_at = now + 300
         challenge.attempts = 0
         challenge.verified_at = None
-    challenge.otp_hash = _otp_digest(challenge.id, value)
-    demo = os.getenv("OTP_MODE", "DEMO_OTP").upper() == "DEMO_OTP"
-    # A real provider is intentionally a seam, not a fake network call.
-    sender = globals().get("send_otp")
-    if not demo and callable(sender):
-        sender(phone, value)
+    challenge.otp_hash = hasher.hash(_otp_secret(challenge.id, value))
+    demo = os.getenv("OTP_MODE", "").strip().lower() == "demo"
+    if not demo:
+        deliver_otp(phone, value)
     result = {"challenge_id": challenge.id, "expires_at": challenge.expires_at, "demo": demo}
     if demo:
         result["demo_otp"] = value
@@ -99,11 +110,13 @@ def verify_otp(db: Session, challenge_id: str, otp: str) -> OTPChallenge:
         fail("OTP_INVALID", "That OTP challenge is not valid.", "Request a new OTP.", 401)
     if challenge.expires_at <= now:
         fail("OTP_EXPIRED", "That OTP has expired.", "Request a new OTP.", 401)
-    if challenge.verified_at is not None:
-        return challenge
     if challenge.attempts >= 5:
         fail("OTP_ATTEMPTS_EXCEEDED", "Too many incorrect OTP attempts.", "Request a new OTP.", 429)
-    if not secrets.compare_digest(challenge.otp_hash, _otp_digest(challenge.id, otp)):
+    try:
+        valid = hasher.verify(challenge.otp_hash, _otp_secret(challenge.id, otp))
+    except (VerifyMismatchError, InvalidHashError):
+        valid = False
+    if not valid:
         challenge.attempts += 1
         # The route rolls back when ``fail`` raises, so persist the counter
         # before returning the structured authentication error.
@@ -143,11 +156,16 @@ def phone_login(db: Session, phone: str, pin: str, challenge_id: str) -> str:
     phone = normalize_phone(phone)
     challenge = _verified_challenge(db, challenge_id, phone, "login")
     user = db.scalar(select(User).where(User.phone == phone).with_for_update())
-    if user is None or not user.pin_hash:
+    if user is None:
         fail("INVALID_CREDENTIALS", "Phone number or PIN is incorrect.", "Check your details.", 401)
+    if not user.pin_hash:
+        fail("PIN_SETUP_REQUIRED", "Set a PIN for this account.", "Choose a six-digit PIN.", 409)
     if user.pin_locked_until and user.pin_locked_until > time.time():
         fail("PIN_LOCKED", "PIN is temporarily locked after too many attempts.",
              "Try again later or contact support.", 423)
+    if user.pin_locked_until:
+        user.pin_failed_attempts = 0
+        user.pin_locked_until = None
     try:
         valid = hasher.verify(user.pin_hash, pin)
     except VerifyMismatchError:
@@ -155,7 +173,7 @@ def phone_login(db: Session, phone: str, pin: str, challenge_id: str) -> str:
     if not valid:
         user.pin_failed_attempts += 1
         if user.pin_failed_attempts >= 5:
-            user.pin_locked_until = time.time() + int(os.getenv("PIN_LOCK_SECONDS", "900"))
+            user.pin_locked_until = time.time() + 900
         db.commit()
         fail("INVALID_PIN", "Incorrect PIN.", "Check your 6-digit PIN.", 401)
     user.pin_failed_attempts = 0
@@ -165,11 +183,20 @@ def phone_login(db: Session, phone: str, pin: str, challenge_id: str) -> str:
 
 
 def phone_otp_login(db: Session, phone: str, challenge_id: str) -> str:
+    _verified_challenge(db, challenge_id, normalize_phone(phone), "login")
+    fail("PIN_REQUIRED", "A PIN is required to log in.", "Use the PIN login endpoint.", 401)
+
+
+def setup_legacy_pin(db: Session, phone: str, challenge_id: str, pin: str) -> str:
+    """Migrate a verified phone account that predates PINs. Never replace an existing PIN."""
     phone = normalize_phone(phone)
     challenge = _verified_challenge(db, challenge_id, phone, "login")
     user = db.scalar(select(User).where(User.phone == phone).with_for_update())
-    if user is None:
-        fail("INVALID_CREDENTIALS", "Phone number is not registered.", "Sign up first.", 401)
+    if user is None or user.pin_hash:
+        fail("PIN_SETUP_UNAVAILABLE", "PIN setup is unavailable.", "Log in with your PIN.", 409)
+    user.pin_hash = hasher.hash(pin)
+    user.pin_failed_attempts = 0
+    user.pin_locked_until = None
     challenge.consumed_at = time.time()
     return issue_token(db, user.id)
 
