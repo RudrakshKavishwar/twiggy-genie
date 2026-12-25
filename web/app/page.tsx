@@ -40,18 +40,81 @@ type Screen = "home" | "chat" | "restaurants" | "restaurant" | "orders" | "profi
 function artFor(cuisine: string) { const c = cuisine.toLowerCase(); return c.includes("south") ? "art-lime" : c.includes("chinese") ? "art-coral" : c.includes("cafe") ? "art-plum" : c.includes("dessert") ? "art-peach" : c.includes("north") || c.includes("indian") ? "art-saffron" : "art-indigo"; }
 function Progress({ step, total }: { step: number; total: number }) { return <div className="progress-wrap"><div className="progress-label"><span>STEP {step} OF {total}</span><span>{Math.round(step / total * 100)}%</span></div><div className="progress"><i style={{ width: `${step / total * 100}%` }}/></div></div>; }
 
-function PreferenceStep({ profile, setProfile }: { profile: Profile; setProfile: (p: Profile) => void }) {
-  const diets = [{ id: "veg", icon: <Leaf size={20}/>, title: "Vegetarian", text: "Fresh, plant-forward picks" }, { id: "jain", icon: <Sparkles size={20}/>, title: "Jain", text: "Jain-friendly, no root veg" }, { id: "eggetarian", icon: <Sparkles size={20}/>, title: "Eggetarian", text: "Vegetarian plus egg" }, { id: "nonveg", icon: <Flame size={20}/>, title: "Non-vegetarian", text: "Anything that fits" }];
-  const update = (field: keyof Profile, value: string | number | string[]) => setProfile({ ...profile, [field]: value });
-  return <div className="onboard-section"><p className="section-eyebrow">YOUR FOOD VIBE</p><h2>How should Genie<br/><em>look out for you?</em></h2><p className="subcopy">These preferences shape every suggestion and order.</p><div className="radio-cards">{diets.map(d => <button key={d.id} type="button" className={profile.diet === d.id ? "radio-card selected" : "radio-card"} onClick={() => update("diet", d.id)}><span className="icon-orb">{d.icon}</span><span><b>{d.title}</b><small>{d.text}</small></span>{profile.diet === d.id && <Check size={17}/>}</button>)}</div><p className="field-title">Anything to avoid?</p><div className="chips">{allergens.map(a => <button key={a} type="button" className={profile.allergens.includes(a) ? "chip selected" : "chip"} onClick={() => update("allergens", profile.allergens.includes(a) ? profile.allergens.filter(x => x !== a) : [...profile.allergens, a])}>{label(a)}</button>)}</div><p className="field-title">Your usual budget</p><div className="budget-chips">{[300, 500, 800, 1200].map(value => <button key={value} type="button" className={profile.budget === value ? "budget-chip selected" : "budget-chip"} onClick={() => update("budget", value)}>{money(value)}</button>)}</div></div>;
+type PreferenceSection = "diet" | "allergens" | "budget" | "all";
+function PreferenceStep({ profile, setProfile, section = "all" }: {
+  profile: Profile; setProfile: (p: Profile) => void; section?: PreferenceSection;
+}) {
+  const diets = [
+    { id: "veg", icon: <Leaf size={20}/>, title: "Vegetarian", text: "Plant-forward picks" },
+    { id: "jain", icon: <Sparkles size={20}/>, title: "Jain", text: "Jain-friendly, no root veg" },
+    { id: "eggetarian", icon: <Sparkles size={20}/>, title: "Eggetarian", text: "Vegetarian plus egg" },
+    { id: "nonveg", icon: <Flame size={20}/>, title: "Non-vegetarian", text: "All dietary types" },
+  ];
+  return <div className="onboard-section">
+    {section === "all" && <><p className="section-eyebrow">YOUR FOOD VIBE</p><h2>Food preferences</h2>
+      <p className="subcopy">These preferences shape every suggestion and order.</p></>}
+    {(section === "diet" || section === "all") && <fieldset className="preference-group">
+      <legend>Diet</legend><div className="radio-cards">{diets.map(d =>
+        <button key={d.id} type="button" role="radio" aria-checked={profile.diet === d.id}
+          className={profile.diet === d.id ? "radio-card selected" : "radio-card"}
+          onClick={() => setProfile({ ...profile, diet: d.id })}>
+          <span className="icon-orb">{d.icon}</span><span><b>{d.title}</b><small>{d.text}</small></span>
+          {profile.diet === d.id && <Check size={17}/>}
+        </button>)}</div>
+    </fieldset>}
+    {(section === "allergens" || section === "all") && <fieldset className="preference-group">
+      <legend>Allergens to avoid</legend><p className="subcopy">Select all that apply. Leave unselected if none.</p>
+      <div className="chips">{allergens.map(a => <button key={a} type="button"
+        aria-pressed={profile.allergens.includes(a)} className={profile.allergens.includes(a) ? "chip selected" : "chip"}
+        onClick={() => setProfile({ ...profile, allergens: profile.allergens.includes(a) ?
+          profile.allergens.filter(x => x !== a) : [...profile.allergens, a] })}>
+        {profile.allergens.includes(a) && <Check size={14}/>} {label(a)}
+      </button>)}</div>
+    </fieldset>}
+    {(section === "budget" || section === "all") && <fieldset className="preference-group">
+      <legend>Usual budget</legend><p className="subcopy">A default per-order target in rupees.</p>
+      <div className="budget-chips">{[300, 500, 800, 1200].map(value => <button key={value} type="button"
+        aria-pressed={profile.budget === value} className={profile.budget === value ? "budget-chip selected" : "budget-chip"}
+        onClick={() => setProfile({ ...profile, budget: value })}>{money(value)}</button>)}</div>
+      <label className="field-label">Custom budget<input type="number" min="1" max="100000" value={profile.budget}
+        onChange={e => setProfile({ ...profile, budget: Number(e.target.value) })}/></label>
+    </fieldset>}
+  </div>;
 }
 
-function AddressStep({ profile, setProfile, locate, locating }: { profile: Profile; setProfile: (p: Profile) => void; locate: () => void; locating: boolean }) { return <div className="onboard-section"><p className="section-eyebrow">DELIVERY ADDRESS</p><h2>Where should<br/><em>good food land?</em></h2><p className="subcopy">Use your location for a better ETA, or choose your city manually.</p><button type="button" className="location-button" onClick={locate} disabled={locating}><Crosshair size={18}/>{locating ? "Finding you..." : "Use my current location"}<span>⌁</span></button><label className="field-label">City<select value={profile.city} onChange={e => { const city = e.target.value; setProfile({ ...profile, city, lat: cityCenters[city][0], lng: cityCenters[city][1] }); }}>{cities.map(city => <option key={city}>{city}</option>)}</select></label><div className="coord-grid"><label className="field-label">Latitude<input type="number" step="any" value={profile.lat} onChange={e => setProfile({ ...profile, lat: Number(e.target.value) })}/></label><label className="field-label">Longitude<input type="number" step="any" value={profile.lng} onChange={e => setProfile({ ...profile, lng: Number(e.target.value) })}/></label></div><p className="privacy-note"><Navigation size={14}/> Location is used only to estimate delivery time.</p></div>; }
+function AddressStep({ profile, setProfile, locate, locating }: {
+  profile: Profile; setProfile: (p: Profile) => void; locate: () => void; locating: boolean;
+}) {
+  return <div className="onboard-section address-step">
+    <button type="button" className="location-button" onClick={locate} disabled={locating}>
+      <span className="icon-orb"><Crosshair size={20}/></span>
+      <span><b>{locating ? "Finding your location…" : "Detect my location"}</b><small>Use GPS to set your delivery point</small></span>
+      <ArrowRight size={18}/>
+    </button>
+    <div className="address-divider"><span>or choose manually</span></div>
+    <label className="field-label">Supported city
+      <select value={profile.city} onChange={e => {
+        const city = e.target.value;
+        setProfile({ ...profile, city, lat: cityCenters[city][0], lng: cityCenters[city][1] });
+      }}>{cities.map(city => <option key={city}>{city}</option>)}</select>
+    </label>
+    <details className="coordinate-details">
+      <summary>Edit delivery coordinates</summary>
+      <div className="coord-grid">
+        <label className="field-label">Latitude<input type="number" step="any" min="-90" max="90" required
+          value={profile.lat} onChange={e => setProfile({ ...profile, lat: Number(e.target.value) })}/></label>
+        <label className="field-label">Longitude<input type="number" step="any" min="-180" max="180" required
+          value={profile.lng} onChange={e => setProfile({ ...profile, lng: Number(e.target.value) })}/></label>
+      </div>
+    </details>
+    <p className="privacy-note"><Navigation size={15}/> Location helps estimate your delivery time.</p>
+  </div>;
+}
 
 function Welcome({ onStart }: { onStart: (signup: boolean) => void }) { return <main className="welcome-screen"><div className="welcome-glow glow-one"/><div className="welcome-glow glow-two"/><header className="welcome-logo"><span><Sparkles size={20}/></span> twiggy<strong>genie</strong></header><div className="welcome-art"><FoodIllustration className="welcome-plate"/></div><section className="welcome-copy"><p className="section-eyebrow light">YOUR FOOD COMPANION</p><h1>Good food.<br/><em>Great mood.</em></h1><p>Tell Genie what you&apos;re craving. We&apos;ll find a delicious, safe match in your city.</p><div className="welcome-actions"><button className="button orange" onClick={() => onStart(true)}>Sign up <ArrowRight size={17}/></button><button className="button ghost" onClick={() => onStart(false)}>Log in <ArrowRight size={17}/></button></div><small className="demo-note">Phone number sign-in · Secure OTP · Your preferences, always respected</small></section></main>; }
 
 function Auth({ signup, onAuth, onBack }: { signup: boolean; onAuth: (token: string, phone: string, name?: string) => void; onBack: () => void }) {
-  const total = signup ? 5 : 2;
+  const total = signup ? 7 : 2;
   const [step, setStep] = useState(1);
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
@@ -90,11 +153,14 @@ function Auth({ signup, onAuth, onBack }: { signup: boolean; onAuth: (token: str
     } catch (e) { setError(e instanceof Error ? e.message : "We could not continue."); }
     finally { setBusy(false); }
   }
-  const title = step === 1 ? "Your number, please." : step === 2 ? "Check your messages." :
-    step === 3 ? "What should we call you?" : step === 4 ? "Set your food rules." : "One last detail.";
-  const description = step === 1 ? "We will send a one-time code to verify your number." :
-    step === 2 ? "Enter the six-digit code to keep going." : step === 3 ? "A name makes every chat feel a little warmer." :
-    step === 4 ? "Genie will never loosen these restrictions." : "We will use this to calculate your delivery ETA.";
+  const titles = ["", "Your number, please.", "Check your messages.", "What should we call you?",
+    "Choose your diet.", "Any food allergies?", "Set your usual budget.", "Delivery location."];
+  const descriptions = ["", "Enter your Indian mobile number to receive a one-time code.",
+    "Enter the six-digit code to keep going.", "We’ll use your first name to greet you.",
+    "Genie will use this when finding dishes for you.", "Select anything you need Genie to avoid.",
+    "Choose a suggested amount or enter your own.", "Detect your location or select a supported city."];
+  const title = titles[step];
+  const description = descriptions[step];
   return <main className="auth-screen">
     <header className="auth-top">
       <button className="back-button" onClick={step === 1 ? onBack : () => { setError(""); setStep(step - 1); }}><ArrowLeft size={18}/> Back</button>
@@ -114,8 +180,10 @@ function Auth({ signup, onAuth, onBack }: { signup: boolean; onAuth: (token: str
           {demoOtp && <div className="demo-otp"><span>DEMO OTP</span><b>{demoOtp}</b><small>Shown for local testing</small></div>}</>}
         {signup && step === 3 && <label className="field-label">Your name
           <input autoFocus required value={name} onChange={e => setName(e.target.value)} placeholder="What should Genie call you?"/></label>}
-        {signup && step === 4 && <PreferenceStep profile={profile} setProfile={setProfile}/>}
-        {signup && step === 5 && <AddressStep profile={profile} setProfile={setProfile} locate={locate} locating={locating}/>}
+        {signup && step === 4 && <PreferenceStep profile={profile} setProfile={setProfile} section="diet"/>}
+        {signup && step === 5 && <PreferenceStep profile={profile} setProfile={setProfile} section="allergens"/>}
+        {signup && step === 6 && <PreferenceStep profile={profile} setProfile={setProfile} section="budget"/>}
+        {signup && step === 7 && <AddressStep profile={profile} setProfile={setProfile} locate={locate} locating={locating}/>}
         {error && <p className="error" role="alert">{error}</p>}
         <button className="button orange wide" disabled={busy}>{busy ? "One moment..." : step === 1 ? "Send OTP" :
           step === 2 ? "Verify OTP" : step === total ? "Create my table" : "Continue"}<ArrowRight size={17}/></button>
