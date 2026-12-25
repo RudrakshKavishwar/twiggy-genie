@@ -1,0 +1,96 @@
+/* Discovery surfaces */
+.welcome-screen {
+  background:radial-gradient(ellipse at 76% 45%,#603064 0%,transparent 42%),
+    linear-gradient(130deg,#240b33,#351247 65%,#48204f);
+}
+.welcome-art {
+  width:clamp(260px,32vw,460px); height:clamp(260px,32vw,460px); right:8%; top:50%;
+  transform:translateY(-50%); opacity:1; box-shadow:none;
+  background:radial-gradient(circle,#ffffff10 1px,transparent 2px);
+  background-size:18px 18px; border:1px solid #ffffff18;
+}
+.welcome-art .welcome-plate { width:94%; transform:rotate(-12deg); filter:drop-shadow(0 18px 22px #16091b55); }
+.welcome-art::before,.welcome-art::after {
+  content:"✦"; position:absolute; z-index:1; color:#ffae70; font-size:32px; top:12%; right:10%;
+}
+.welcome-art::after { content:"✧"; top:auto; right:auto; bottom:11%; left:9%; }
+.welcome-copy .welcome-actions .button { border-radius:14px; min-width:130px; }
+.home-content { --card-shadow:0 12px 30px #35143e0c; }
+.home-hero {
+  min-height:310px; padding:38px clamp(24px,4vw,54px); isolation:isolate;
+  border:1px solid #ffffff20; border-radius:27px;
+  background:radial-gradient(ellipse at 78% 40%,#944a72 0%,transparent 38%),
+    linear-gradient(120deg,#2b0f3a 12%,#492052 62%,#6a3057);
+  box-shadow:0 18px 40px #39123e20;
+}
+.home-hero::before {
+  content:""; position:absolute; inset:0; z-index:-1; opacity:.17;
+  background-image:radial-gradient(#ffceb2 1px,transparent 1px);
+  background-size:18px 18px; mask-image:linear-gradient(90deg,transparent 35%,#000);
+}
+.home-hero h2 { font-size:clamp(38px,4vw,61px); line-height:1.04; letter-spacing:-1.8px; }
+.home-hero p { max-width:420px; color:#e6d6e9; line-height:1.65; }
+.home-hero .hero-kicker { color:#ffb78f; }
+.home-hero .button { margin-top:8px; border-radius:14px; }
+.hero-illustration { width:clamp(175px,24vw,310px); flex-shrink:0; position:relative; }
+.hero-plate { width:100%; display:block; transform:rotate(-12deg); filter:drop-shadow(0 14px 12px #21082f50); }
+.hero-spark { position:absolute; color:#ffc481; font-size:27px; z-index:1; }
+.spark-a { top:6%; left:1%; }.spark-b { right:0; bottom:13%; font-size:34px; }
+.home-content .section-row { margin-top:36px; margin-bottom:17px; }
+.home-content .section-row h2 { margin:4px 0 0; letter-spacing:-.8px; font-size:clamp(25px,2.5vw,34px); }
+.home-content .category-grid { gap:14px; }
+.home-content .category-card {
+  min-height:145px; position:relative; overflow:hidden; border:1px solid #ffffff55;
+  border-radius:20px; box-shadow:var(--card-shadow); transition:transform .2s,box-shadow .2s;
+}
+.category-card::after {
+  content:"↗"; position:absolute; right:14px; top:14px; width:24px; height:24px;
+  display:grid; place-items:center; border-radius:50%; background:#ffffff28; font-size:15px;
+}
+.category-card::before {
+  content:""; width:100px; height:100px; position:absolute; right:-38px; bottom:-48px;
+  border:1px solid #ffffff52; border-radius:50%; box-shadow:0 0 0 12px #ffffff14,0 0 0 24px #ffffff10;
+}
+.category-card > svg { padding:7px; width:36px; height:36px; border-radius:12px; background:#ffffff30; }
+.category-card b { margin-top:auto; font-size:16px; }.category-card span { opacity:.85; font-size:12px; }
+.category-card:hover,.restaurant-card:hover { transform:translateY(-4px); box-shadow:0 14px 28px #35143e20; }
+.restaurant-card { border-radius:20px; }
+.card-art { height:145px; overflow:hidden; isolation:isolate; }
+.card-art::before {
+  content:""; position:absolute; inset:0; z-index:-1; opacity:.22;
+  background:repeating-linear-gradient(135deg,transparent 0 12px,#fff 12px 13px,transparent 13px 24px);
+}
+.card-plate { position:absolute; width:140px; height:130px; right:4%; top:4px; transform:rotate(-14deg); }
+.card-art span { position:relative; z-index:1; padding:5px 9px; border-radius:20px; background:#2b0f3a55; }
+.card-art .closed-badge { z-index:2; position:absolute; top:10px; left:10px; }
+.card-body { padding:17px 18px 19px; }
+.card-title h3 { letter-spacing:-.35px; font-size:17px; }
+.card-body p { font-size:12px; }.card-body small { color:#735b75; }
+
+/* Consistent interactive details throughout the app */
+.sidebar { background:linear-gradient(165deg,#351447,#240d31 75%); }
+.sidebar nav button,.sidebar-bottom button { transition:background .18s,transform .18s; }
+.sidebar nav button:hover,.sidebar-bottom button:hover { background:#ffffff13; }
+.topbar { box-shadow:0 3px 18px #2b0f3a07; }
+.chat-preview-card,.chat-dish-card,.dish-card,.order-surface,.checkout-confirm {
+  box-shadow:0 6px 20px #2b0f3a0a;
+}
+.chat-dish-card,.chat-preview-card { border-radius:16px; }
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible {
+  outline:3px solid #ff8a48; outline-offset:3px;
+}
+@media (max-width:700px) {
+  .welcome-art { width:125px; height:125px; right:18px; top:14%; opacity:.8; transform:none; }
+  .welcome-art::before,.welcome-art::after { font-size:16px; }
+  .home-hero { min-height:240px; padding:22px; gap:4px; }
+  .home-hero h2 { font-size:clamp(29px,7vw,42px); letter-spacing:-1px; }
+  .home-hero p { font-size:12px; line-height:1.45; }
+  .hero-illustration { width:30%; min-width:78px; }
+  .hero-spark { font-size:14px; }
+  .home-content .category-grid { gap:9px; }
+  .home-content .category-card { min-height:115px; padding:13px; border-radius:15px; }
+  .card-art { height:120px; }.card-plate { height:108px; width:118px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { scroll-behavior:auto!important; transition-duration:.01ms!important; animation-duration:.01ms!important; }
+}

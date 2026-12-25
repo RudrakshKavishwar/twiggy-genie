@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;1,600&display=swap');
+
 
 .history-section { margin-top:34px; }.history-list { display:grid; gap:12px; }
 .history-card { width:100%; display:grid; grid-template-columns:56px minmax(0,1fr) auto; align-items:center; gap:16px; padding:18px; border:1px solid var(--line); border-radius:17px; background:#fff; color:var(--ink); text-align:left; box-shadow:0 5px 20px #2b0f3a08; transition:transform .2s,box-shadow .2s,border-color .2s; }
