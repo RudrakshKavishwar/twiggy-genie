@@ -159,3 +159,63 @@ button:active:not(:disabled) { transform:translateY(1px); }
   .welcome-copy { margin-top:0; }
   .welcome-copy h1 { font-size:clamp(52px,12vw,72px); }
 }
+
+/* Discovery */
+.home-content { container-type:inline-size; }
+.home-content .home-hero {
+  display:grid; grid-template-columns:minmax(0,1.25fr) minmax(100px,.75fr); gap:12px;
+  min-height:260px; padding:clamp(20px,4cqi,44px); border-radius:24px;
+  background:radial-gradient(ellipse at 85% 20%,#74417c 0%,transparent 50%),linear-gradient(120deg,var(--plum-950),var(--plum-800));
+  box-shadow:var(--shadow-md); isolation:isolate;
+}
+.home-content .home-hero::after { width:46%; height:auto; aspect-ratio:1; top:8%; right:3%; background:radial-gradient(circle,#ffad6f35 1px,transparent 2px); background-size:14px 14px; opacity:1; }
+.hero-copy { min-width:0; }
+.home-content .home-hero h2 { font-size:clamp(29px,6cqi,62px); line-height:1.06; margin:12px 0; }
+.home-content .home-hero p { color:#efe2ef; font-size:clamp(13px,2cqi,16px); margin-bottom:12px; }
+.home-content .hero-illustration { width:100%; min-width:0; display:grid; place-items:center; }
+.hero-plate { width:100%; max-width:290px; filter:drop-shadow(0 14px 14px #1f0b2d55); }
+.constraint-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:20px 0 8px; }
+.constraint-label { font-size:12px; font-weight:700; color:var(--text-muted); margin-right:4px; }
+.constraint-pill { display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border:1px solid var(--border); border-radius:99px; background:white; color:var(--plum-800); font-size:12px; font-weight:600; text-transform:capitalize; }
+.home-content .section-row { margin:32px 0 16px; }
+.home-content .category-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+.home-content .category-card { position:relative; overflow:hidden; min-height:150px; padding:14px; border:1px solid var(--border); border-radius:20px; color:var(--plum-950); box-shadow:var(--shadow-sm); }
+.category-card::after,.category-card::before { display:none; }
+.mood-south { background:linear-gradient(140deg,#f3e8bf,#e0d1a0); }
+.mood-north { background:linear-gradient(140deg,#ffe5cb,#f4bc91); }
+.mood-chinese { background:linear-gradient(140deg,#f9d9d2,#eeb2a9); }
+.mood-dessert { background:linear-gradient(140deg,#f0dcef,#d9b9df); }
+.home-content .category-card > .mood-art { width:90%; height:88px; padding:0; background:none; align-self:center; margin:-6px auto 0; }
+.category-card b { margin:2px 0 0; font-size:15px; line-height:1.2; }
+.category-card span { display:flex; align-items:center; gap:4px; color:var(--plum-800); opacity:1; font-size:12px; }
+.popular-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+.popular-card,.restaurant-card { border:1px solid var(--border); border-radius:20px; background:white; overflow:hidden; box-shadow:var(--shadow-sm); }
+.popular-card { min-width:0; }
+.popular-art { height:105px; display:grid; place-items:center; }
+.popular-art svg { height:100%; max-width:100%; }
+.popular-info { display:grid; gap:5px; padding:12px; }
+.popular-info h3 { font-size:15px; line-height:1.3; margin:0; }
+.popular-info small,.popular-info span { color:var(--text-muted); font-size:12px; }
+.popular-info .add-dish { justify-self:start; margin-top:4px; }
+.tone-art-0 { background:linear-gradient(135deg,#f7dcc5,#e9a87c); }
+.tone-art-1 { background:linear-gradient(135deg,#e9dfb9,#c9ba7e); }
+.tone-art-2 { background:linear-gradient(135deg,#ead7eb,#c6a4cf); }
+.tone-art-3 { background:linear-gradient(135deg,#f7d4cf,#df9e97); }
+.tone-art-4 { background:linear-gradient(135deg,#dce8d4,#adc5a0); }
+.tone-art-5 { background:linear-gradient(135deg,#dce5f2,#aebfd8); }
+.restaurant-card .card-art { position:relative; height:140px; display:flex; align-items:flex-end; padding:12px; }
+.restaurant-card .card-plate { height:135px; width:170px; right:2%; top:0; transform:rotate(-8deg); }
+.art-label { background:#fff9; color:var(--plum-950); font-weight:700; font-size:11px; }
+.restaurant-card .card-body { color:var(--text); }
+.card-body p { display:flex; align-items:center; gap:6px; color:var(--text-muted); }
+.card-body small { color:var(--orange-600); font-weight:700; }
+.cart-empty p,.cart-safe,.cart-restaurant,.cart-line small { color:var(--text-muted); }
+@media (max-width:900px) {
+  .home-content .category-grid,.popular-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:480px) {
+  .home-content .home-hero { grid-template-columns:minmax(0,1fr) 88px; min-height:220px; padding:16px; }
+  .home-content .home-hero h2 { font-size:29px; }
+  .home-content .hero-illustration { align-self:start; margin-top:20px; }
+  .home-content .category-card { min-height:125px; }
+}
