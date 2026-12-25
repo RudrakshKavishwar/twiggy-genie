@@ -8,7 +8,7 @@ import RestaurantDirectory from "../components/RestaurantDirectory";
 import { Badge, Skeleton, EmptyState, Stepper } from "../components/ui";
 import { AppNav, Sheet, Toast } from "../components/ui";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Clock3, Compass, Crosshair, Flame, Leaf, LogOut, MapPin, MessageCircle, Minus, Navigation, Plus, Search, Send, Settings2, ShoppingBag, Sparkles, Star, Store, Utensils, X, Zap } from "lucide-react";
-import { ApiError, Cart, Dish, Menu, Order, Profile, Restaurant, request, streamChat, streamOrder, StreamEvent } from "../components/api";
+import { ApiError, Cart, Dish, Menu, Order, Profile, Restaurant, Suggestions, request, streamChat, streamOrder, StreamEvent } from "../components/api";
 
 const cities = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 const cityCenters: Record<string, [number, number]> = { Bengaluru: [12.9716, 77.5946], Mumbai: [19.076, 72.8777], Delhi: [28.6139, 77.209], Hyderabad: [17.385, 78.4867], Chennai: [13.0827, 80.2707], Pune: [18.5204, 73.8567] };
@@ -293,6 +293,7 @@ function MenuView({ menu, cart, onBack, onAdd, onChange }: {
 function CartPanel({ cart, carts, onSelect, onChange, onCheckout }: { cart: Cart | null; carts: Cart[]; onSelect: (id: string) => void; onChange: (dishId: string, quantity: number) => void; onCheckout: () => void }) { return <aside className="cart-panel"><div className="panel-kicker">YOUR ORDER</div><div className="cart-heading"><h2>Current cart</h2><span>{cart?.items.reduce((n, i) => n + i.quantity, 0) || 0}</span></div>{cart?.items.length ? <>{carts.length > 1 && <div className="cart-switcher"><label>Restaurant carts<select value={cart.restaurant_id || ""} onChange={e => onSelect(e.target.value)}>{carts.map(c => <option key={c.restaurant_id} value={c.restaurant_id || ""}>{c.restaurant_name} · {money(c.total)}</option>)}</select></label><small>Each restaurant checks out separately.</small></div>}<div className="cart-restaurant"><Store size={15}/> {cart.restaurant_name}</div><div className="cart-items">{cart.items.map(item => <div className="cart-line" key={item.dish_id}><div><b>{item.name}</b><small>{money(item.price)} · spice {item.spice_level}/5</small></div><div className="qty mini"><button aria-label={`Decrease ${item.name} quantity`} onClick={() => onChange(item.dish_id, item.quantity - 1)}><Minus size={12}/></button><b>{item.quantity}</b><button aria-label={`Increase ${item.name} quantity`} onClick={() => onChange(item.dish_id, item.quantity + 1)}><Plus size={12}/></button></div></div>)}</div><div className="cart-total"><span>Total</span><strong>{money(cart.total)}</strong></div>{cart.eta_minutes !== null && <div className="eta"><Clock3 size={15}/> ETA <b>{Math.ceil(cart.eta_minutes)} min</b></div>}{cart.warning && <p className="warning">{cart.warning}</p>}<button className="checkout-button" onClick={onCheckout}>Review &amp; checkout <ArrowRight size={15}/></button></> : <div className="cart-empty"><ShoppingBag size={34}/><h3>Your cart is waiting.</h3><p>Ask Genie for something delicious and it&apos;ll appear here.</p></div>}<div className="cart-safe"><Check size={15}/><span>Matched to your preferences</span></div></aside>; }
 
 export default function Home() {
+  const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
   const [displayName, setDisplayName] = useState("");
   const [cartSheet, setCartSheet] = useState(false);
   const [trackedIds, setTrackedIds] = useState<string[]>([]);
@@ -310,6 +311,13 @@ export default function Home() {
     return () => { active = false; };
   }, [token]);
   const refreshCart = useCallback(async (auth: string) => { try { setCart(await request<Cart>("/cart", auth)); setCarts(await request<Cart[]>("/carts", auth)); } catch (e) { setNotice(e instanceof Error ? e.message : "Could not load cart."); } }, []);
+  useEffect(() => {
+    if (!token || !profile) return;
+    let active = true;
+    setSuggestions(null);
+    request<Suggestions>("/suggestions", token).then(value => { if (active) setSuggestions(value); }).catch(() => {});
+    return () => { active = false; };
+  }, [token, profile]);
   const loadRestaurants = useCallback(async (auth: string) => { try { const result = await request<{ restaurants: Restaurant[] }>("/restaurants/search?max_price=100000", auth); setRestaurants(result.restaurants); } catch (e) { setNotice(e instanceof Error ? e.message : "Could not load restaurants."); } }, []);
   useEffect(() => { if (!token) return; let active = true; request<Profile>("/profile", token).then(p => { if (active) setProfile(p); }).catch(() => { if (active) setNotice("Could not load your profile. Please refresh the page to retry."); }); refreshCart(token); loadRestaurants(token); request<Order[]>("/orders", token).then(items => { if (active) { setOrderHistory(items); setTrackedIds(items.filter(item => !["DELIVERED", "CANCELLED"].includes(item.status)).map(item => item.order_id)); const latest = items[0]; if (latest) { setOrder(latest); setOrderId(latest.order_id); } } }).catch(() => {}); return () => { active = false; }; }, [token, refreshCart, loadRestaurants]);
   const activeOrderIds = orderHistory.filter(item => trackedIds.includes(item.order_id) && !["DELIVERED", "CANCELLED"].includes(item.status)).map(item => item.order_id).sort().join(",");
@@ -372,7 +380,7 @@ export default function Home() {
   }
   const beginCheckout = () => { if (busy) return; setCheckoutPreview(null); setPending(false); nav("checkout"); send("preview my order"); };
   return <div className="app-shell"><AppNav screen={screen} city={profile?.city} navigate={nav} logout={logout}/><main className="main-area"><header className="topbar"><div><p className="section-eyebrow">{screen === "home" ? "YOUR TABLE, YOUR RULES" : screen === "chat" ? "YOUR PERSONAL FOOD GENIE" : screen === "restaurants" ? "EXPLORE YOUR CITY" : screen === "restaurant" ? "SAFE MENU" : screen === "orders" ? "FOLLOW ALONG" : screen === "checkout" ? "SECURE CHECKOUT" : "MAKE IT YOURS"}</p><h1>{screen === "home" ? (displayName ? `Hello, ${displayName}.` : "Welcome back.") : screen === "chat" ? "Chat with Genie" : screen === "restaurants" ? "All restaurants" : screen === "restaurant" ? selectedRestaurant?.name : screen === "orders" ? "Your orders" : screen === "checkout" ? "Checkout" : "Your preferences"}</h1></div><div className="top-actions"><span className="desktop-city"><MapPin size={15}/> {profile?.city}</span><button className="avatar" aria-label="Open preferences" onClick={() => nav("profile")}><Settings2 size={17}/></button></div></header>{notice && <Toast onClose={() => setNotice("")}>{notice}</Toast>}
-    {screen === "home" && <HomeView restaurants={restaurants} profile={profile} onChat={prompt => { nav("chat"); if (prompt) void send(prompt); }} onRestaurants={() => nav("restaurants")} onOpen={openRestaurant} onAdd={addDish} onProfile={() => nav("profile")}/>} {screen === "restaurants" && token && profile && <RestaurantDirectory token={token} city={profile.city}
+    {screen === "home" && <HomeView restaurants={restaurants} profile={profile} suggestions={suggestions} onChat={prompt => { nav("chat"); if (prompt) void send(prompt); }} onRestaurants={() => nav("restaurants")} onOpen={openRestaurant} onAdd={addDish} onProfile={() => nav("profile")}/>} {screen === "restaurants" && token && profile && <RestaurantDirectory token={token} city={profile.city}
       initial={restaurants} renderCard={r => <RestaurantCard restaurant={r} onOpen={() => openRestaurant(r)}/>}/>}
     {screen === "restaurant" && <MenuView key={selectedRestaurant?.id} menu={menu}
       cart={cart} onBack={() => nav("restaurants")} onAdd={addDish} onChange={updateCart}/>}
@@ -382,8 +390,9 @@ export default function Home() {
   </>}{Boolean(cart?.items.length) && (screen === "home" || screen === "chat" || screen === "restaurant") && <button className="mobile-cart-bar" onClick={() => setCartSheet(true)} disabled={busy}><span>{cart?.items.reduce((count, item) => count + item.quantity, 0)} in cart · {money(cart?.total || 0)}</span><strong>Review & checkout <ArrowRight size={16}/></strong></button>}</div>;
 }
 
-function HomeView({ restaurants, profile, onChat, onRestaurants, onOpen, onAdd, onProfile }: {
+function HomeView({ restaurants, profile, suggestions, onChat, onRestaurants, onOpen, onAdd, onProfile }: {
   restaurants: Restaurant[]; profile: Profile | null; onChat: (prompt?: string) => void;
+  suggestions: Suggestions | null;
   onRestaurants: () => void; onOpen: (r: Restaurant) => void; onAdd: (d: Dish) => void; onProfile: () => void;
 }) {
   const popular = restaurants.flatMap(r => (r.dishes || []).map(d => ({ dish: d, restaurant: r })))
@@ -410,6 +419,14 @@ function HomeView({ restaurants, profile, onChat, onRestaurants, onOpen, onAdd, 
       <span className="constraint-pill">Budget {money(profile?.budget || 500)}</span>
       <button className="text-button" onClick={onProfile}>Edit</button>
     </div>
+    {suggestions && suggestions.suggestions.length > 0 && <>
+      <div className="section-row"><div><p className="section-eyebrow">RIGHT NOW</p><h2>Suggestions for you</h2></div></div>
+      <div className="popular-grid">{suggestions.suggestions.map(({ dish, restaurant_name, reason }) =>
+        <div className="popular-card" key={dish.id}><div className="popular-info"><small>{restaurant_name}</small>
+          <h3>{dish.name}</h3><span>{reason} · {money(dish.price)}</span>
+          <button className="add-dish" onClick={() => onAdd(dish)}>Add <Plus size={15}/></button>
+        </div></div>)}</div>
+    </>}
     <div className="section-row"><div><p className="section-eyebrow">EXPLORE BY MOOD</p><h2>Find your flavour</h2></div></div>
     <div className="category-grid">{moods.map(mood =>
       <button key={mood.title} className={`category-card mood-${mood.theme}`} onClick={() => onChat(mood.prompt)}>

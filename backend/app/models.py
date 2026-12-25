@@ -144,3 +144,11 @@ class RateLimit(Base):
     key: Mapped[str] = mapped_column(String(128), primary_key=True)
     count: Mapped[int]
     expires_at: Mapped[float]
+
+
+class WeatherCache(Base):
+    __tablename__ = "weather_cache"
+    city: Mapped[str] = mapped_column(String(64), primary_key=True)
+    weather_code: Mapped[int]
+    temperature: Mapped[float]
+    fetched_at: Mapped[float]

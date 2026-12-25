@@ -144,6 +144,7 @@ class Turn:
     memory: Memory
     text: str
     recent_orders: Callable[[], Awaitable[list[OrderView]]] | None = None
+    suggestions: Callable[[], Awaitable[dict]] | None = None
     calls: int = 0
     model_steps: int = 0
     usage: dict[str, int] = field(default_factory=dict)
@@ -609,6 +610,30 @@ async def check_requested_menu(turn: Turn) -> bool:
     return False
 
 
+async def contextual_suggestions(turn: Turn) -> bool:
+    if not re.fullmatch(r"\s*(?:please\s+)?(?:suggest something|what should i eat|kuch suggest karo)[.!?]?\s*",
+                        turn.text.casefold()) or turn.suggestions is None:
+        return False
+    try:
+        data = await turn.suggestions()
+    except Exception:
+        return False
+    selected = []
+    for suggestion in data.get("suggestions", [])[:3]:
+        result = turn.remember("get_menu", await turn.call("get_menu", {"restaurant_id": suggestion["restaurant_id"]}))
+        dish = turn.memory.candidates.get(suggestion["dish"]["id"])
+        if (result.ok and dish and dish.id in turn.fresh_candidates
+                and not candidate_block(dish, turn.memory.limits, turn.profile)
+                and (turn.memory.limits.max_total is None or dish.price <= turn.memory.limits.max_total)):
+            selected.append(dish.id)
+    turn.memory.last_results = selected
+    if not selected:
+        turn.answer = "I couldn't find a safe match for that request. Would you like another option?"
+    else:
+        turn.answer = data["suggestions"][0]["reason"] + " Which would you like?"
+    return True
+
+
 async def usual_recommendations(turn: Turn) -> bool:
     """Rank recent purchases, then revalidate against today's menus and restrictions."""
     if not re.search(r"\b(?:my usual|my regular|usual orders?|order again)\b", turn.text, re.IGNORECASE):
@@ -690,6 +715,8 @@ async def prepare(state: GraphState) -> GraphState:
     elif refusal := restriction_override(turn):
         turn.answer = refusal
     elif await select_shown_dish(turn, pending):
+        pass
+    elif await contextual_suggestions(turn):
         pass
     elif await usual_recommendations(turn):
         pass

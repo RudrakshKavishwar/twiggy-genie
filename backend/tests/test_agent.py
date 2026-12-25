@@ -551,6 +551,18 @@ def test_hinglish_high_value_requires_two_explicit_yes(live_chat):
     assert not done["pending_confirmation"] and order_count(engine, token) == 1
 
 
+def test_context_suggestions_rechecked_through_mcp(live_chat, monkeypatch):
+    base, _ = live_chat
+    def offline(*args, **kwargs):
+        raise httpx.ConnectError("offline")
+    monkeypatch.setattr(httpx, "get", offline)
+    token = identity(base, allergens=["dairy"], budget=300)
+    _, events, done = chat(base, token, "suggest something")
+    assert any(e["name"] == "get_menu" for e in tool_calls(events))
+    assert any(e["type"] == "dish_cards" for e in events)
+    assert not done["cart"]["items"] and not done["pending_confirmation"]
+
+
 def test_expired_preview_requires_new_confirmation(live_chat):
     base, engine = live_chat
     token = identity(base)

@@ -29,6 +29,7 @@ from backend.app.schemas import (CartChange, CartView, Credentials, EvalProfile,
                                  SearchResponse, Signup, TokenResponse)
 from backend.mcp.server import MCPHttpEndpoint
 from backend.services import auth, catalog, commerce
+from backend.services.suggestions import Suggestions, suggest
 from backend.services.transactions import invalidate_confirmations, lock_profile
 
 
@@ -173,6 +174,10 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None, ser
     @app.get("/api/profile", response_model=ProfileInput)
     def profile(current: Profile = Depends(current_profile)):
         return ProfileInput.model_validate(current, from_attributes=True)
+
+    @app.get("/api/suggestions", response_model=Suggestions)
+    def suggestions(current: Profile = Depends(current_profile), db: Session = Depends(session)):
+        return suggest(db, current)
 
     @app.put("/api/profile", response_model=ProfileInput)
     def update_profile(body: ProfileInput, current: Profile = Depends(current_profile),

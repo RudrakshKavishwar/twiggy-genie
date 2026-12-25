@@ -30,6 +30,7 @@ curl -X POST 'https://twiggy-genie-ebon-one.vercel.app/api/eval/token' \
 | G2 preference memory | Done | Live “your usual” used order history. |
 | G3 live tracking | Partial | Live status SSE verified; final audit did not recheck browser rendering. |
 | Bonus Hinglish | Partial | Tested Roman Hindi food, budget, diet, allergy, quantity/removal and clear confirmation phrases with a fake LLM, including the second high-value confirmation. Free-form Hindi and every error message are not fully localized. |
+| Bonus time and weather | Done | Discover and Genie use policy-filtered suggestions; Open-Meteo conditions are cached in the database for 15 minutes. Tests cover time buckets, filtering and offline fallback. |
 
 ## AI usage log
 

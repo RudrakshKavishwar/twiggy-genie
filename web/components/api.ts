@@ -19,6 +19,9 @@ export type Restaurant = {
   open_hours: string; is_open: boolean; price_band: number; dishes?: Dish[];
 };
 export type Menu = { restaurant: Restaurant; dishes: Dish[]; blocked: { id: string; name: string; reason: string }[] };
+export type Suggestions = { period: string; weather: string | null; suggestions: {
+  dish: Dish; restaurant_id: string; restaurant_name: string; reason: string;
+}[] };
 export type Order = {
   order_id: string; status: string; total: number; placed_at: number;
   items: { dish_id: string; name: string; quantity: number; subtotal: number }[];

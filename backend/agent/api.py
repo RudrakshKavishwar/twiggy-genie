@@ -92,8 +92,15 @@ def chat_router(database: Engine, model_factory: Callable[[], ToolModel] = creat
                                         response.raise_for_status()
                                         return [OrderView.model_validate(row) for row in response.json()]
 
+                                    async def suggestions() -> dict:
+                                        origin = urlsplit(url)
+                                        response = await http.get(f"{origin.scheme}://{origin.netloc}/api/suggestions")
+                                        response.raise_for_status()
+                                        return response.json()
+
                                     turn = Turn(client, definitions, model_factory, profile, memory,
-                                                body.message.strip(), recent_orders=recent_orders)
+                                                body.message.strip(), recent_orders=recent_orders,
+                                                suggestions=suggestions)
                                     async for event in graph.astream({"turn": turn}, stream_mode="custom",
                                                                      config={"recursion_limit": 24}):
                                         yield sse(event)
