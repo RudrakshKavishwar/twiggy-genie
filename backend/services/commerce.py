@@ -181,6 +181,8 @@ def validated_cart(db: Session, profile: Profile, constraints: PreviewInput) -> 
     if cart is None or restaurant is None or not items:
         fail("EMPTY_CART", "Your cart is empty.", "Add a dish first.")
     check_cart(profile, restaurant, items, constraints)
+    from backend.services.groups import validate_merged
+    validate_merged(db, profile, restaurant.id, items)
     return cart, summarize(profile, restaurant, items)
 
 
@@ -217,6 +219,11 @@ def place_order(db: Session, profile: Profile, request: PlaceInput) -> OrderView
     if confirmation.expires_at <= timestamp:
         fail("CONFIRMATION_EXPIRED", "Confirmation has expired.", "Preview the cart again.", 409)
     confirmation.consumed_at = timestamp
+    from backend.services.groups import active_merged
+    group = active_merged(db, profile.user_id, summary.restaurant_id)
+    if group:
+        group.completed = True
+        group.revoked_at = timestamp
     order = Order(id=str(uuid4()), user_id=profile.user_id, restaurant_id=summary.restaurant_id,
                   confirmation_id=confirmation.id, total=summary.total, address=summary.address.model_dump(),
                   placed_at=timestamp, cancelled_at=None)

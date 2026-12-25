@@ -1,5 +1,14 @@
 # Live audit
 
+## Bonus checkpoint · 25 December 2026
+
+| Feature | Status | Evidence |
+| --- | --- | --- |
+| Hinglish | PARTIAL | Fake-LLM tests cover requested phrases, constraints and two-step confirmation. Free-form localization is incomplete. |
+| Time and weather | PARTIAL | Local tests cover time buckets, database caching, policy filtering, fallback and MCP rechecks. Live Open-Meteo and deployed UI were not verified. |
+| Voice | PARTIAL | Web production build passes. Microphone, browser support and spoken output require the README manual checklist. |
+| Group orders | PARTIAL | Local API tests cover scoped tokens, expiry/revocation, restrictions, concurrency, budget and confirmation. Live Vercel/Neon group tests and multi-device UI remain unverified. |
+
 ## Verification update · 25 December 2026
 
 The final read-only audit verified live backend health, token issuance, all eight MCP tools and safety traps. Local tests reported 79 passed and 1 skipped (PostgreSQL concurrency). Live preference retrieval and order-status SSE were verified. Browser rendering was not rechecked in this audit. The latest live evaluation report dated 24 December 2026 stopped after one case on a provider daily limit; see [LIVE_EVAL.md](LIVE_EVAL.md).

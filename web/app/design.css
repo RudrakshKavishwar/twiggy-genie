@@ -353,3 +353,11 @@ button:active:not(:disabled) { transform:translateY(1px); }
 .voice-controls .voice-button { border:1px solid var(--border, #ded3df); border-radius:10px; background:white; color:var(--plum-800); padding:8px; display:inline-flex; }
 .voice-controls select { border:1px solid var(--border, #ded3df); border-radius:10px; padding:7px; background:white; color:var(--plum-800); }
 .voice-note { color:var(--plum-700); padding:0 16px 8px; }
+.group-start { margin-top:16px; display:grid; color:var(--plum-800); }
+.group-start summary { cursor:pointer; font-weight:700; }
+.group-start label { display:grid; gap:6px; margin:12px 0; }
+.group-start input { border:1px solid var(--line); border-radius:10px; padding:9px; }
+.group-start a { display:block; margin-top:10px; color:var(--plum-700); text-decoration:underline; }
+.group-page { margin:24px auto; }
+.group-page .profile-surface { margin-bottom:18px; }
+.group-page .cart-line { gap:12px; }

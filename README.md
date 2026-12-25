@@ -30,8 +30,9 @@ curl -X POST 'https://twiggy-genie-ebon-one.vercel.app/api/eval/token' \
 | G2 preference memory | Done | Live “your usual” used order history. |
 | G3 live tracking | Partial | Live status SSE verified; final audit did not recheck browser rendering. |
 | Bonus Hinglish | Partial | Tested Roman Hindi food, budget, diet, allergy, quantity/removal and clear confirmation phrases with a fake LLM, including the second high-value confirmation. Free-form Hindi and every error message are not fully localized. |
-| Bonus time and weather | Done | Discover and Genie use policy-filtered suggestions; Open-Meteo conditions are cached in the database for 15 minutes. Tests cover time buckets, filtering and offline fallback. |
+| Bonus time and weather | Partial | Discover and Genie use policy-filtered suggestions; Open-Meteo conditions are cached in the database for 15 minutes. Local tests cover time buckets, filtering and offline fallback. Live deployment and weather availability are unverified. |
 | Bonus voice ordering | Partial | Browser speech recognition fills the editable composer and optional speech synthesis reads short replies. Browser support and microphone behavior require manual verification. |
+| Bonus group orders | Partial | Shared links, guest preferences, safe intersection, owner merge and confirmation are covered by local API tests. Live multi-device and PostgreSQL group concurrency remain unverified. |
 
 ### Voice manual checklist
 
@@ -40,6 +41,12 @@ curl -X POST 'https://twiggy-genie-ebon-one.vercel.app/api/eval/token' \
 - Dictate “yes” after a preview and check that the transcript appears as a user message before placement. Repeat with an order above ₹2,000 and verify the second confirmation.
 - Enable spoken replies, reload to check the mute preference, and verify traces and errors are not read aloud.
 - Check the unsupported-browser notice and denied microphone permission. Speech processing depends on the browser and may use its vendor’s service.
+
+### Bonus deployment
+
+No new API keys or environment variables are required. Keep the backend's existing PostgreSQL `DATABASE_URL` and the web project's `BACKEND_URL` configured. Before deploying, run `python -m backend.app.db` with the intended database configured to create the additive weather and group tables. The command also refreshes the seeded catalog. Redeploy both Vercel projects.
+
+Create a share link from **Order with friends** in a non-empty cart. Friends join with a display name and food restrictions. The owner reviews and merges the current group version, then uses normal checkout and its confirmation prompts. Invitations are bearer capabilities, so share them privately. A revoked or expired invitation cannot accept changes.
 
 ## AI usage log
 

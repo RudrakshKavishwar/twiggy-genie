@@ -22,6 +22,7 @@ from backend.agent.api import chat_router
 from backend.agent.llm import create_model
 from backend.app.db import engine, initialize
 from backend.app.errors import fail
+from backend.app.group_api import group_router
 from backend.app.models import OTPChallenge, Profile, User
 from backend.app.schemas import (CartChange, CartView, Credentials, EvalProfile, MenuResponse, OrderView,
                                  OTPRequest, OTPResponse, OTPVerified, OTPVerify, PhoneLogin, PhoneOnly, PhoneOTPLogin, PhoneSignup,
@@ -51,7 +52,8 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None, ser
     origins = [origin.strip() for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if origin.strip()]
     if origins:
         app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST", "PUT", "OPTIONS"],
-                           allow_headers=["Authorization", "Content-Type", "Mcp-Session-Id", "Mcp-Protocol-Version"],
+                           allow_headers=["Authorization", "Content-Type", "Mcp-Session-Id", "Mcp-Protocol-Version",
+                                          "X-Group-Token", "X-Group-Participant"],
                            expose_headers=["Mcp-Session-Id"])
 
     @app.get("/health", include_in_schema=False)
@@ -280,6 +282,7 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None, ser
         return result
 
     app.include_router(chat_router(database, model_factory, mcp_url, local_app=app))
+    app.include_router(group_router(session, current_profile))
     app.router.routes.append(Route("/mcp", endpoint=mcp, include_in_schema=False))
     return app
 

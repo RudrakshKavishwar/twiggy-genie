@@ -73,3 +73,15 @@ SSE events stream tool calls, results and live cart changes. The final reply is 
 ## Web app
 
 The Next.js app serves signup, sign-in, profile, chat, cart and order tracking. Browser requests use a same-origin /api rewrite to the configured backend, with the user's bearer token held in session storage for the current browser tab. Chat consumes server-sent events incrementally and renders tool activity and cart updates. Order placement remains in the Genie confirmation flow. The order panel polls the user's selected order until it reaches a terminal status.
+
+## Contextual suggestions
+
+The authenticated suggestions endpoint ranks catalog dishes by an Asia/Kolkata time bucket and current Open-Meteo conditions. City coordinates are averaged from restaurant coordinates. Weather codes and temperatures are cached in `weather_cache` for 15 minutes. A failed request falls back to the time bucket. The shared policy filters city, opening status, diet and allergens, and suggestions respect the profile budget. Discover renders the results as cards. Genie rechecks suggested dishes through MCP and applies session restrictions before displaying cards.
+
+## Shared carts and trust
+
+`group_carts` stores the owner, restaurant, hashed invitation, expiry, version, optional hard limit and inherited chat restrictions. `group_participants` stores a separate hashed guest capability and the guest's declared diet and allergens. `group_items` associates quantities with participants. Raw invitation and participant tokens are returned only at creation or joining. Invitations expire after two hours and can be revoked. Guests have no user bearer identity and cannot access profile, order, address or checkout routes.
+
+Group mutations and owner commerce operations lock the owner's profile row in the same database transaction. Guest changes invalidate pending confirmations and increment the group version. The owner must merge the current version into the normal cart before preview. Every item is checked against the owner, all participants and inherited restrictions, and placement rechecks the merged group and the normal confirmation policy. A changed cart cannot be silently overwritten during merge. A completed order closes the link. Guest access is rate limited using database counters. All authoritative state lives in PostgreSQL on Vercel.
+
+Voice input and output use browser Web Speech APIs. Transcripts remain editable and require a separate send. Speech synthesis is opt-in and only reads selected short application replies. Browser support and speech processing depend on the browser.

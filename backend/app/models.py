@@ -152,3 +152,37 @@ class WeatherCache(Base):
     weather_code: Mapped[int]
     temperature: Mapped[float]
     fetched_at: Mapped[float]
+
+
+class GroupCart(Base):
+    __tablename__ = "group_carts"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    restaurant_id: Mapped[str] = mapped_column(ForeignKey("restaurants.id"))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[float]
+    revoked_at: Mapped[float | None]
+    version: Mapped[int] = mapped_column(default=0)
+    merged_version: Mapped[int | None]
+    cart_hash: Mapped[str]
+    max_total: Mapped[int | None]
+    constraints: Mapped[dict] = mapped_column(JSON, default=dict)
+    completed: Mapped[bool] = mapped_column(default=False)
+
+
+class GroupParticipant(Base):
+    __tablename__ = "group_participants"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    group_id: Mapped[str] = mapped_column(ForeignKey("group_carts.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    name: Mapped[str] = mapped_column(String(60))
+    diet: Mapped[str]
+    allergens: Mapped[list[str]] = mapped_column(JSON)
+
+
+class GroupItem(Base):
+    __tablename__ = "group_items"
+    group_id: Mapped[str] = mapped_column(ForeignKey("group_carts.id"), primary_key=True)
+    participant_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"), primary_key=True)
+    quantity: Mapped[int]
