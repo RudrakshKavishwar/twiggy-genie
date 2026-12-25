@@ -28,6 +28,7 @@ export default function ChatReply({ text, trace = [] }: { text: string; trace?: 
       <div className="chat-dish-card" key={choice.id}>
         <small>{choice.restaurant_name}</small><b>{choice.name}</b>
         <span>₹{choice.price} · spice {choice.spice_level}/5 · {Math.ceil(choice.eta_minutes)} min</span>
+        <small>Dish ID: {choice.id}</small>
       </div>
     )}</div>}
   </div>;
