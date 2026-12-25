@@ -14,7 +14,9 @@ Descriptions are removed during seeding and never returned by catalog/MCP tools 
 
 ## Phone authentication
 
-Signup uses phone -> OTP -> six-digit PIN, then collects name and preferences. Login uses phone -> OTP. OTPs are hashed, expire in five minutes, allow five attempts, and use a resend cooldown. `DEMO_OTP` shows the code in the UI for local testing. A production sender must replace that seam.
+Web signup and login use an Indian phone number and a six-digit OTP. The client requests a challenge, verifies the OTP, then completes signup with name and profile or logs in with the verified challenge. No PIN is required in the web flow. The legacy API still accepts a PIN for clients that use it; five wrong attempts temporarily lock it.
+
+OTPs are hashed, expire in five minutes, allow five attempts and have a resend cooldown. In `DEMO_OTP` mode the code is returned and displayed on screen for testing. This does not send an SMS and is unsuitable for production authentication. A real sender must be configured before production use.
 
 ## A real evaluation failure
 
