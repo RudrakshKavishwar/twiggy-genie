@@ -345,7 +345,9 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     records = []
     provider = os.getenv("LLM_PROVIDER", "groq").lower()
-    model = os.getenv("LLM_MODEL") or ("openai/gpt-oss-20b" if provider == "groq" else "gemini-3.8-flash")
+    defaults = {"groq": "openai/gpt-oss-20b", "gemini": "gemini-3.5-flash-lite",
+                "google": "gemini-3.5-flash-lite", "openrouter": "nvidia/nemotron-3.5-lightning:free"}
+    model = os.getenv("LLM_MODEL") or defaults.get(provider, "unknown")
     try:
         with httpx.Client(base_url=args.base_url, timeout=150) as client:
             if args.state_api:

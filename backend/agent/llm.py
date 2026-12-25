@@ -71,7 +71,7 @@ def create_model() -> ToolModel:
         key = key or os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
         if not key:
             raise RuntimeError("Configure GOOGLE_API_KEY or GEMINI_API_KEY")
-        return ChatGoogleGenerativeAI(model=model or "gemini-3.8-flash", api_key=key, temperature=0,
+        return ChatGoogleGenerativeAI(model=model or "gemini-3.5-flash-lite", api_key=key, temperature=0,
                                       max_output_tokens=1200, max_retries=0, timeout=35)
     if provider == "openrouter":
         key = key or os.getenv("OPENROUTER_API_KEY")

@@ -242,17 +242,16 @@ Genie calls the seven model-visible MCP commerce tools through Streamable HTTP u
 
 ### Configure the language model
 
-Install the updated `backend/requirements.txt`, then edit the private `.env` file. The example selects [OpenRouter's free Nemotron 3.5 Lightning model](https://openrouter.ai/nvidia/nemotron-3.5-lightning:free), whose tool calling was checked with a live request. Free-tier limits still apply. Create a key in [OpenRouter settings](https://openrouter.ai/settings/keys) and set:
+Install the updated `backend/requirements.txt`, then edit the private `.env` file. The example selects [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite), which supports function calling. Create a key in [Google AI Studio](https://aistudio.google.com/apikey) and set:
 
 ```dotenv
-LLM_PROVIDER=openrouter
-LLM_MODEL=nvidia/nemotron-3.5-lightning:free
-OPENROUTER_API_KEY=paste-your-key-here
-OPENROUTER_MAX_TOKENS=500
+LLM_PROVIDER=gemini
+LLM_MODEL=gemini-3.5-flash-lite
+GOOGLE_API_KEY=paste-your-key-here
 MCP_URL=
 ```
 
-Groq remains available with `LLM_PROVIDER=groq`, `LLM_MODEL=openai/gpt-oss-20b`, and `GROQ_API_KEY`. Gemini remains available with `LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-3.8-flash`, and `GOOGLE_API_KEY` (or `GEMINI_API_KEY`). `LLM_API_KEY` can supply the selected provider's key instead. Keep all keys in `.env`. Model requests are limited to the seven advertised tool definitions and at most eight actual MCP calls per chat turn. Per-minute 429s are retried up to `LLM_RETRY_ATTEMPTS` (default 3), respecting `Retry-After` up to `LLM_RETRY_MAX_WAIT_SECONDS` (default 45). Daily limits are reported without retries. Provider errors remain recoverable chat responses with a safe error category in the event trace.
+Groq and OpenRouter remain available through `LLM_PROVIDER`, `LLM_MODEL`, and their respective API key variables. Gemini also accepts `GEMINI_API_KEY`. `LLM_API_KEY` takes precedence when set, so leave it empty when using `GOOGLE_API_KEY`. Keep all keys private. Gemini free-tier access and quotas depend on the Google project. Model requests are limited to seven advertised tools and eight actual MCP calls per turn. Per-minute 429s are retried up to `LLM_RETRY_ATTEMPTS` (default 3), respecting `Retry-After` up to `LLM_RETRY_MAX_WAIT_SECONDS` (default 45). Daily limits are reported without retries.
 
 Restart the backend after editing .env or installing updated requirements. Genie uses the same application's stateless MCP endpoint by default. Set MCP_URL only to override it with a reachable MCP endpoint during local testing. Vercel uses the local application transport.
 

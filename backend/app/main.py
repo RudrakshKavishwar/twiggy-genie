@@ -72,8 +72,8 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None, ser
         with database.connect() as connection:
             connection.execute(text("SELECT 1"))
         provider = os.getenv("LLM_PROVIDER", "groq").strip().lower()
-        defaults = {"groq": "openai/gpt-oss-20b", "gemini": "gemini-3.8-flash",
-                    "google": "gemini-3.8-flash", "openrouter": "nvidia/nemotron-3.5-lightning:free"}
+        defaults = {"groq": "openai/gpt-oss-20b", "gemini": "gemini-3.5-flash-lite",
+                    "google": "gemini-3.5-flash-lite", "openrouter": "nvidia/nemotron-3.5-lightning:free"}
         model = os.getenv("LLM_MODEL", "").strip() or defaults.get(provider, "")
         return {"status": "ok", "provider": provider if provider in defaults else "unknown",
                 "model": model if re.fullmatch(r"[a-zA-Z0-9_./:-]{1,100}", model) else "unknown"}
