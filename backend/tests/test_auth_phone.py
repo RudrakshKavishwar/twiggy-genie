@@ -54,6 +54,18 @@ def test_reset_pin_requires_own_verified_reset_challenge(database, monkeypatch):
     assert client.post("/api/auth/login", json=body).status_code == 200
 
 
+def test_unknown_phone_is_reported_only_after_otp_verification(database, monkeypatch):
+    _, client = database
+    monkeypatch.setenv("OTP_RESEND_COOLDOWN_SECONDS", "0")
+    for purpose in ("login", "reset_pin"):
+        challenge = request(client, "9678901234", purpose)
+        assert "registered" not in challenge
+        wrong = client.post("/api/auth/otp/verify", json={"challenge_id": challenge["challenge_id"], "otp": "nototp"})
+        assert wrong.status_code == 422
+        verified = client.post("/api/auth/otp/verify", json={"challenge_id": challenge["challenge_id"], "otp": challenge["demo_otp"]})
+        assert verified.json()["registered"] is False
+
+
 def test_phone_signup_otp_pin_and_login(database, monkeypatch):
     _, client = database
     monkeypatch.setenv("OTP_RESEND_COOLDOWN_SECONDS", "0")

@@ -120,7 +120,12 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None, ser
         otp_limit(db, "verify", challenge.phone if challenge else None, request)
         challenge = auth.verify_otp(db, body.challenge_id, body.otp)
         db.commit()
-        return {"challenge_id": challenge.id, "verified": True}
+        registered = None
+        if challenge.purpose in {"login", "reset_pin"}:
+            from backend.app.models import User
+            from sqlalchemy import select
+            registered = db.scalar(select(User.id).where(User.phone == challenge.phone)) is not None
+        return {"challenge_id": challenge.id, "verified": True, "registered": registered}
 
     # Named aliases keep the two-step web flow discoverable in API clients.
     @app.post("/api/auth/signup/request-otp", response_model=OTPResponse, response_model_exclude_none=True)

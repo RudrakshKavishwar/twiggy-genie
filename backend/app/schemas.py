@@ -116,6 +116,7 @@ class OTPResponse(BaseModel):
 class OTPVerified(BaseModel):
     challenge_id: str
     verified: bool = True
+    registered: bool | None = None
 
 
 class PhoneSignup(Input):

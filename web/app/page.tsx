@@ -119,10 +119,11 @@ function AddressStep({ profile, setProfile, locate, locating }: {
 
 function Welcome({ onStart }: { onStart: (signup: boolean) => void }) { return <main className="welcome-screen"><div className="welcome-glow glow-one"/><div className="welcome-glow glow-two"/><header className="welcome-logo"><span><Sparkles size={20}/></span> twiggy<strong>genie</strong></header><div className="welcome-art"><FoodIllustration className="welcome-plate"/></div><section className="welcome-copy"><p className="section-eyebrow light">YOUR FOOD COMPANION</p><h1>Good food.<br/><em>Great mood.</em></h1><p>Tell Genie what you&apos;re craving. We&apos;ll find a delicious, safe match in your city.</p><div className="welcome-actions"><button className="button orange" onClick={() => onStart(true)}>Sign up <ArrowRight size={17}/></button><button className="button ghost" onClick={() => onStart(false)}>Log in <ArrowRight size={17}/></button></div><small className="demo-note">Phone number sign-in · Secure OTP · Your preferences, always respected</small></section></main>; }
 
-function Auth({ signup, onAuth, onBack }: { signup: boolean; onAuth: (token: string, phone: string, name?: string) => void; onBack: () => void }) {
+function Auth({ signup, onAuth, onBack, onSignup, initialPhone = "" }: { signup: boolean; onAuth: (token: string, phone: string, name?: string) => void; onBack: () => void; onSignup: (phone: string) => void; initialPhone?: string }) {
   const total = signup ? 8 : 3;
   const [step, setStep] = useState(1);
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState(initialPhone);
+  const [needsSignup, setNeedsSignup] = useState(false);
   const [otp, setOtp] = useState("");
   const [pin, setPin] = useState("");
   const [pinConfirm, setPinConfirm] = useState("");
@@ -147,7 +148,10 @@ function Auth({ signup, onAuth, onBack }: { signup: boolean; onAuth: (token: str
         setChallengeId(d.challenge_id); setDemoOtp(d.demo ? d.demo_otp || "" : ""); setOtp(""); setStep(2); return;
       }
       if (step === 2) {
-        await request("/auth/otp/verify", undefined, { method: "POST", body: JSON.stringify({ challenge_id: challengeId, otp }) });
+        const verified = await request<{ registered?: boolean | null }>("/auth/otp/verify", undefined, { method: "POST", body: JSON.stringify({ challenge_id: challengeId, otp }) });
+        if (!signup && verified.registered === false) {
+          setNeedsSignup(true); setError("No account was found for this verified number in this environment."); return;
+        }
         setStep(3); return;
       }
       if (step === 3 && !signup) {
@@ -190,7 +194,7 @@ function Auth({ signup, onAuth, onBack }: { signup: boolean; onAuth: (token: str
   return <main className="auth-screen">
     <header className="auth-top">
       <button className="back-button" onClick={step === 1 ? resetting ? () => { setResetting(false); setError(""); } : onBack : () => {
-        setError("");
+        setError(""); setNeedsSignup(false);
         if (step === 3) { setPin(""); setPinConfirm(""); setPinSetup(false); }
         if (step === 2) { setChallengeId(""); setDemoOtp(""); setOtp(""); }
         setStep(step - 1);
@@ -226,6 +230,7 @@ function Auth({ signup, onAuth, onBack }: { signup: boolean; onAuth: (token: str
         {signup && step === 7 && <PreferenceStep profile={profile} setProfile={setProfile} section="budget"/>}
         {signup && step === 8 && <AddressStep profile={profile} setProfile={setProfile} locate={locate} locating={locating}/>}
         {error && <p className="error" role="alert">{error}</p>}
+        {needsSignup && <button type="button" className="button orange wide" onClick={() => onSignup(phone)}>Sign up with this number <ArrowRight size={17}/></button>}
         {notice && <p role="status">{notice}</p>}
         <button className="button orange wide" disabled={busy}>{busy ? "One moment..." : step === 1 ? "Send OTP" :
           step === 2 ? "Verify OTP" : resetting && step === 3 ? "Update PIN" : !signup && step === 3 ? "Log in" : step === total ? "Create my table" : "Continue"}<ArrowRight size={17}/></button>
@@ -312,7 +317,7 @@ export default function Home() {
   const [displayName, setDisplayName] = useState("");
   const [cartSheet, setCartSheet] = useState(false);
   const [trackedIds, setTrackedIds] = useState<string[]>([]);
-  const [token, setToken] = useState<string | null>(null); const [ready, setReady] = useState(false); const [authMode, setAuthMode] = useState<boolean | null>(null); const [profile, setProfile] = useState<Profile | null>(null); const [screen, setScreen] = useState<Screen>("home"); const [restaurants, setRestaurants] = useState<Restaurant[]>([]); const [selectedRestaurant, setSelectedRestaurant] = useState<Restaurant | null>(null); const [menu, setMenu] = useState<Menu | null>(null); const [cart, setCart] = useState<Cart | null>(null); const [carts, setCarts] = useState<Cart[]>([]); const [checkoutPreview, setCheckoutPreview] = useState<Cart | null>(null); const [messages, setMessages] = useState<Message[]>([]); const [input, setInput] = useState(""); const [sessionId, setSessionId] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [notice, setNotice] = useState(""); const [pending, setPending] = useState(false); const [order, setOrder] = useState<Order | null>(null); const [orderHistory, setOrderHistory] = useState<Order[]>([]); const [orderId, setOrderId] = useState(""); const abort = useRef<AbortController | null>(null);
+  const [token, setToken] = useState<string | null>(null); const [ready, setReady] = useState(false); const [authMode, setAuthMode] = useState<boolean | null>(null); const [signupPhone, setSignupPhone] = useState(""); const [profile, setProfile] = useState<Profile | null>(null); const [screen, setScreen] = useState<Screen>("home"); const [restaurants, setRestaurants] = useState<Restaurant[]>([]); const [selectedRestaurant, setSelectedRestaurant] = useState<Restaurant | null>(null); const [menu, setMenu] = useState<Menu | null>(null); const [cart, setCart] = useState<Cart | null>(null); const [carts, setCarts] = useState<Cart[]>([]); const [checkoutPreview, setCheckoutPreview] = useState<Cart | null>(null); const [messages, setMessages] = useState<Message[]>([]); const [input, setInput] = useState(""); const [sessionId, setSessionId] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [notice, setNotice] = useState(""); const [pending, setPending] = useState(false); const [order, setOrder] = useState<Order | null>(null); const [orderHistory, setOrderHistory] = useState<Order[]>([]); const [orderId, setOrderId] = useState(""); const abort = useRef<AbortController | null>(null);
   useEffect(() => { setToken(sessionStorage.getItem("twiggy_token")); setDisplayName(sessionStorage.getItem("twiggy_display_name") || ""); setReady(true); }, []);
   useEffect(() => {
     if (!token) return;
@@ -383,7 +388,7 @@ export default function Home() {
   async function send(message: string) { if (!token || !message.trim() || busy) return; setInput(""); setBusy(true); setNotice(""); setMessages(prev => [...prev, { role: "user", text: message }, { role: "assistant", text: "", trace: [] }]); const controller = new AbortController(); let providerError = ""; let usedFallback = false; abort.current = controller; try { await streamChat(token, message, sessionId, event => { if (event.session_id) setSessionId(event.session_id); if (event.cart) setCart(event.cart); if (event.type === "tool_result" && event.name === "preview_order" && event.ok && event.result && typeof event.result === "object" && "summary" in event.result) setCheckoutPreview((event.result as { summary: Cart }).summary); if (event.type === "tool_result" && event.name === "place_order" && event.ok && event.result && typeof event.result === "object" && "order_id" in event.result) { const placed = event.result as Order; const ids = JSON.parse(sessionStorage.getItem("twiggy_order_ids") || "[]") as string[]; sessionStorage.setItem("twiggy_order_ids", JSON.stringify([...ids.filter(id => id !== placed.order_id), placed.order_id].slice(-10))); setOrder(placed); setTrackedIds(prev => [...new Set([...prev, placed.order_id])]); setOrderHistory(prev => [placed, ...prev.filter(item => item.order_id !== placed.order_id)].slice(0, 10)); setOrderId(placed.order_id); setCheckoutPreview(null); setScreen("orders"); } if (event.type === "done") { setPending(Boolean(event.pending_confirmation)); void refreshCart(token); } if (event.type === "provider_fallback") usedFallback = true; if (event.type === "error") { if (event.code === "MODEL_UNAVAILABLE") providerError = event.message || "The language model is temporarily unavailable."; else setNotice(event.message || "Chat could not complete."); } setMessages(prev => { const copy = [...prev]; const last = copy[copy.length - 1]; if (!last || last.role !== "assistant") return prev; if (event.type === "delta") copy[copy.length - 1] = { ...last, text: last.text + (event.text || "") }; if (["tool_call", "tool_result", "tool_rejected", "dish_cards"].includes(event.type)) copy[copy.length - 1] = { ...last, trace: [...(last.trace || []), event] }; return copy; }); }, controller.signal); if (providerError && !usedFallback) setNotice(providerError); } catch (e) { if (!controller.signal.aborted) setNotice(e instanceof Error ? e.message : "Chat failed."); } finally { if (abort.current === controller) { abort.current = null; setBusy(false); } } }
   async function track(id: string) { if (!token || !id.trim()) return; try { setOrder(await request<Order>(`/orders/${encodeURIComponent(id.trim())}`, token)); } catch (e) { setNotice(e instanceof Error ? e.message : "Order not found."); } }
   function startAnotherOrder() { setMessages([]); setCheckoutPreview(null); setPending(false); setInput(""); if (token) refreshCart(token); setScreen("chat"); }
-  if (!ready) return <div className="loading-screen">Loading your table...</div>; if (!token) { if (authMode === null) return <Welcome onStart={setAuthMode}/>; return <Auth signup={authMode} onAuth={authDone} onBack={() => setAuthMode(null)}/>; }
+  if (!ready) return <div className="loading-screen">Loading your table...</div>; if (!token) { if (authMode === null) return <Welcome onStart={mode => { setSignupPhone(""); setAuthMode(mode); }}/>; return <Auth key={String(authMode)} signup={authMode} initialPhone={signupPhone} onSignup={phone => { setSignupPhone(phone); setAuthMode(true); }} onAuth={authDone} onBack={() => setAuthMode(null)}/>; }
   const nav = (next: Screen) => { setScreen(next); };
   async function adjustChatQuantity(id: string, quantity: number) {
     if (busy) return;
