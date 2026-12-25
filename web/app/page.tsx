@@ -440,8 +440,10 @@ function HomeView({ restaurants, profile, suggestions, onChat, onRestaurants, on
     </div>
     {suggestions && suggestions.suggestions.length > 0 && <>
       <div className="section-row"><div><p className="section-eyebrow">RIGHT NOW</p><h2>Suggestions for you</h2></div></div>
-      <div className="popular-grid">{suggestions.suggestions.map(({ dish, restaurant_name, reason }) =>
-        <div className="popular-card" key={dish.id}><div className="popular-info"><small>{restaurant_name}</small>
+      <div className="popular-grid">{suggestions.suggestions.map(({ dish, restaurant_name, reason }, index) =>
+        <div className={`popular-card suggestion-card suggestion-tone-${index % 6}`} key={dish.id}>
+          <div className="suggestion-art"><CuisineArt theme={cuisineTheme(dish.name)}/><span>Safe pick</span></div>
+          <div className="popular-info"><small>{restaurant_name}</small>
           <h3>{dish.name}</h3><span>{reason} · {money(dish.price)}</span>
           <button className="add-dish" onClick={() => onAdd(dish)}>Add <Plus size={15}/></button>
         </div></div>)}</div>

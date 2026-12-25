@@ -221,6 +221,18 @@ button:active:not(:disabled) { transform:translateY(1px); }
 .popular-info h3 { font-size:15px; line-height:1.3; margin:0; }
 .popular-info small,.popular-info span { color:var(--text-muted); font-size:12px; }
 .popular-info .add-dish { justify-self:start; margin-top:4px; }
+.suggestion-tone-0 { --suggestion-start:#ffe4bd; --suggestion-end:#f6b17e; --suggestion-surface:#fff7ed; }
+.suggestion-tone-1 { --suggestion-start:#dbeccc; --suggestion-end:#a9cf9b; --suggestion-surface:#f3faee; }
+.suggestion-tone-2 { --suggestion-start:#ecd9f3; --suggestion-end:#c5a3db; --suggestion-surface:#faf2fc; }
+.suggestion-tone-3 { --suggestion-start:#ffd9d4; --suggestion-end:#eda7a0; --suggestion-surface:#fff3f1; }
+.suggestion-tone-4 { --suggestion-start:#fff0b7; --suggestion-end:#e8c66f; --suggestion-surface:#fffae8; }
+.suggestion-tone-5 { --suggestion-start:#d7e6f9; --suggestion-end:#a9c4e5; --suggestion-surface:#f1f6ff; }
+.suggestion-card { background:var(--suggestion-surface); }
+.suggestion-art { height:100px; position:relative; display:grid; place-items:center; overflow:hidden; background:linear-gradient(125deg,var(--suggestion-start),var(--suggestion-end)); }
+.suggestion-art::before { content:""; position:absolute; inset:0; background:radial-gradient(circle,#ffffff60 1px,transparent 1.5px); background-size:12px 12px; }
+.suggestion-art svg { position:relative; height:94px; width:auto; }
+.suggestion-art span { position:absolute; left:9px; top:9px; padding:4px 8px; border-radius:999px; color:#392039; background:#ffffffd9; font-size:10px; font-weight:700; }
+.suggestion-card .popular-info { padding:14px; }
 .tone-art-0 { background:linear-gradient(135deg,#f7dcc5,#e9a87c); }
 .tone-art-1 { background:linear-gradient(135deg,#e9dfb9,#c9ba7e); }
 .tone-art-2 { background:linear-gradient(135deg,#ead7eb,#c6a4cf); }
