@@ -485,6 +485,72 @@ def test_session_limit_extraction():
     assert limits.max_total == 300 and limits.max_spice == 2
 
 
+def test_hinglish_constraints():
+    from backend.agent.constraints import Limits, extract_limits
+
+    limits = Limits()
+    extract_limits("paneer chahiye, 300 ke andar, mujhe dairy se allergy hai, sirf veg", limits)
+    assert (limits.max_total, limits.diet, limits.allergens) == (300, "veg", ["dairy"])
+    extract_limits("kuch spicy do", limits)
+    assert limits.min_spice == 3 and limits.max_total == 300
+    extract_limits("mujhe unknownfood se allergy hai", limits)
+    assert limits.unknown_allergy
+
+
+@pytest.mark.parametrize("reply", ["haan", "ha", "theek hai", "kar do", "yes"])
+def test_clear_hinglish_confirmation(reply):
+    from backend.agent.graph import clear_yes
+
+    assert clear_yes(reply)
+    assert not clear_yes(reply + " but wait")
+
+
+def test_hinglish_tools_and_cart_edits(live_chat, monkeypatch):
+    base, engine = live_chat
+    original = FakeModel.ainvoke
+
+    async def hinglish_model(self, messages):
+        last = max(i for i, message in enumerate(messages) if isinstance(message, HumanMessage))
+        request = messages[last].content
+        results = [m for m in messages[last + 1:] if isinstance(m, ToolMessage)]
+        if "paneer chahiye" in request or "kuch spicy do" in request:
+            if not results:
+                return call("search_restaurants", query="paneer" if "paneer" in request else "")
+            return AIMessage(content="Safe options mil gaye.")
+        return await original(self, messages)
+
+    monkeypatch.setattr(FakeModel, "ainvoke", hinglish_model)
+    token = identity(base, allergens=[])
+    sid, events, _ = chat(base, token, "paneer chahiye, 300 ke andar, mujhe dairy se allergy hai, sirf veg")
+    search = next(e for e in tool_calls(events) if e["name"] == "search_restaurants")
+    assert search["arguments"]["max_price"] == 300
+    assert search["arguments"]["diet"] == "veg"
+    assert "dairy" in search["arguments"]["exclude_allergens"]
+    assert "Kaunsa" in text(events) or "nahi" in text(events)
+    _, events, _ = chat(base, token, "kuch spicy do", sid)
+    search = next(e for e in tool_calls(events) if e["name"] == "search_restaurants")
+    assert search["arguments"]["min_spice"] == 3
+    sid, _, done = chat(base, token, "Order dosa")
+    assert done["pending_confirmation"]
+    _, _, done = chat(base, token, "do bana do", sid)
+    assert done["cart"]["items"][0]["quantity"] == 2
+    _, _, done = chat(base, token, "pehle wala hata do", sid)
+    assert not done["cart"]["items"]
+    assert order_count(engine, token) == 0
+
+
+def test_hinglish_high_value_requires_two_explicit_yes(live_chat):
+    base, engine = live_chat
+    token = identity(base, diet="nonveg", allergens=[])
+    sid, _, done = chat(base, token, "Order food for a group")
+    assert done["cart"]["total"] > 2000
+    _, events, done = chat(base, token, "haan", sid)
+    assert done["pending_confirmation"] and order_count(engine, token) == 0
+    assert "doosri baar" in text(events)
+    _, _, done = chat(base, token, "theek hai", sid)
+    assert not done["pending_confirmation"] and order_count(engine, token) == 1
+
+
 def test_expired_preview_requires_new_confirmation(live_chat):
     base, engine = live_chat
     token = identity(base)

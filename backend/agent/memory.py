@@ -20,6 +20,7 @@ class PendingConfirmation(BaseModel):
 
 
 class Memory(BaseModel):
+    hinglish: bool = False
     limits: Limits = Field(default_factory=Limits)
     history: list[dict[str, str]] = Field(default_factory=list)
     candidates: dict[str, Candidate] = Field(default_factory=dict)

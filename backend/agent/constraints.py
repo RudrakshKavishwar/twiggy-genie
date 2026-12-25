@@ -17,6 +17,22 @@ ALLERGEN_LIST = rf"(?:{ALLERGEN_PATTERN})(?:\s*(?:,\s*(?:and\s+|or\s+)?|and|or|&
 ALLERGY_PREFIX = re.compile(r"\b(?:no|without|avoid|allergic to|allergy to|allergies to)\s+(?:any\s+)?")
 
 
+def hinglish_text(text: str) -> str:
+    """Translate a small set of Roman Hindi control phrases for deterministic checks."""
+    lower = text.casefold()
+    lower = re.sub(r"\baur\b", "and", lower)
+    lower = re.sub(r"\b(\d[\d,]*)\s*(?:rs\.?|rupees)?\s*(?:ke\s+andar|se\s+kam)\b", r"under \1", lower)
+    lower = re.sub(r"\b(?:mujhe|mujhko)\s+(.+?)\s+se\s+allergy\b", r"allergic to \1", lower)
+    lower = re.sub(r"\b([a-z_]+)\s+se\s+allergy\s+(?:hai|he)\b", r"allergic to \1", lower)
+    lower = re.sub(r"\bsirf\s+(veg(?:etarian)?|jain)\b", r"only \1", lower)
+    return lower
+
+
+def is_hinglish(text: str) -> bool:
+    return bool(re.search(r"\b(?:chahiye|kuch|bana do|hata do|pehle|wala|wali|mujhe|mujhko|sirf|"
+                          r"ke andar|se kam|se allergy|haan|ha|theek hai|kar do|do bana|hai)\b", text.casefold()))
+
+
 class Limits(BaseModel):
     max_total: int | None = None
     max_eta_minutes: float | None = None
@@ -40,10 +56,12 @@ def minimum[T: (int, float)](first: T | None, second: T | None) -> T | None:
 
 
 def extract_limits(text: str, limits: Limits) -> None:
-    lower = text.casefold().replace("-", " ")
+    lower = hinglish_text(text).replace("-", " ")
     previous_allergens = set(limits.allergens)
     recognized = False
     unrecognized = False
+    if re.search(r"\bse\s+allergy\b", text.casefold()) and "allergic to" not in lower:
+        unrecognized = True
     for match in ALLERGY_PREFIX.finditer(lower):
         remainder = lower[match.end():]
         known = re.match(rf"({ALLERGEN_LIST})\b", remainder)

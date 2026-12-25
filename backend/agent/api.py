@@ -18,7 +18,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from backend.agent.graph import MODEL_TOOLS, Turn, graph
+from backend.agent.graph import MODEL_TOOLS, Turn, graph, localize_answer
 from backend.agent.llm import ToolModel, create_model
 from backend.agent.memory import ChatStore
 from backend.app.errors import fail
@@ -107,6 +107,8 @@ def chat_router(database: Engine, model_factory: Callable[[], ToolModel] = creat
                     yield sse({"type": "error", "code": "CHAT_UNAVAILABLE", "message": message})
                 answer = turn.answer if turn and turn.answer else (
                     "I couldn't complete the turn. Your cart is still available. Please try again.")
+                if turn:
+                    answer = localize_answer(turn, answer)
                 memory.history = (memory.history + [{"role": "user", "text": body.message},
                                                     {"role": "assistant", "text": answer}])[-12:]
                 # Bound stored catalog context while retaining all current cart items.
