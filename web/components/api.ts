@@ -1,6 +1,10 @@
 export type Profile = {
   city: string; lat: number; lng: number; diet: string; allergens: string[]; budget: number;
 };
+
+export class ApiError extends Error {
+  constructor(message: string, public code?: string) { super(message); }
+}
 export type Cart = {
   restaurant_id: string | null; restaurant_name: string | null; items: { dish_id: string; name: string; quantity: number;
   price: number; subtotal: number; spice_level: number; blocked_reason: string | null }[];
@@ -39,7 +43,7 @@ export async function request<T>(path: string, token?: string, init?: RequestIni
   }
   if (!response.ok) {
     const detail = await response.json().catch(() => null);
-    throw new Error(detail?.message || `Request failed (${response.status})`);
+    throw new ApiError(detail?.message || `Request failed (${response.status})`, detail?.code);
   }
   return response.json() as Promise<T>;
 }
