@@ -15,7 +15,7 @@ Use two projects connected to the same Git repository. Set their Root Directorie
 2. Set **Root Directory** to `backend` and select the **FastAPI** preset. Leave the build command at its default.
 3. Open **Environment Variables** and add `DATABASE_URL`, `LLM_PROVIDER`, `LLM_MODEL` and the matching provider key. Select Production and any environments you intend to use.
 4. Set `MCP_ALLOWED_HOSTS` to include the backend project hostname without a scheme and `127.0.0.1`. Add `localhost` if needed. Leave `MCP_URL` unset so Genie uses the same application through the stateless MCP transport.
-5. Deploy. Open the backend URL followed by `/health`. If it fails, check the database connection and schema setup without copying credentials into logs.
+5. Deploy. Open the backend URL followed by `/health`. If it fails, check the database connection and schema setup without copying credentials into logs. The response includes a public `revision` field from Vercel's `VERCEL_GIT_COMMIT_SHA`; compare it with `git rev-parse HEAD` to confirm which commit is live. If `revision` is null, enable access to System Environment Variables in the Vercel project settings and redeploy.
 6. Copy the production backend HTTPS URL. Disable deployment protection for the production API if public MCP access is required, or configure authorized access through Vercel protection.
 
 ## 3. Create the web project

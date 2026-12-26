@@ -334,6 +334,9 @@ against `https://twiggy-genie-ebon-one.vercel.app`, with a fresh live user per i
 
 Both read errors count as task failures. This run does not establish the exact deployment commit
 or prove every sentence of the replies is correct.
+A separate diagnostic rerun of only intents 9 and 15 passed 2/2 with zero recorded violations;
+it does not change the original 38/40 score.
+[Diagnostic report](evals/results/live_readerror_recheck_2/latest.md).
 
 ### Earlier local run · Gemini
 

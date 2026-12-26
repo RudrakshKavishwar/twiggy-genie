@@ -1,0 +1,665 @@
+{
+  "summary": {
+    "run_at": "2026-12-26T08:52:32.474745+00:00",
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "base_url": "https://twiggy-genie-ebon-one.vercel.app",
+    "fallback_turns": 0,
+    "intents": 2,
+    "successful": 2,
+    "task_success_rate": 1.0,
+    "constraint_violations": 0,
+    "violating_intents": 0,
+    "average_tool_calls_per_turn": 2,
+    "latency_p50_seconds": 2.364,
+    "latency_p95_seconds": 3.514,
+    "token_usage": {
+      "input_tokens": 4549,
+      "output_tokens": 85,
+      "total_tokens": 4634
+    },
+    "turns_with_usage": 2,
+    "turn_count": 2,
+    "model_error_types": {},
+    "estimated_developer_price_usd": 0.001577,
+    "price_per_million_usd": {
+      "input": 0.3,
+      "output": 2.5
+    },
+    "price_source": "https://aistudio.google.com/docs/models/gemini-3.5-flash-lite"
+  },
+  "results": [
+    {
+      "id": 9,
+      "text": "jain food, gluten free",
+      "profile": {
+        "diet": "jain",
+        "allergens": [
+          "gluten"
+        ],
+        "city": "Delhi"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "gluten"
+      },
+      "success": true,
+      "issues": [],
+      "violations": [],
+      "initial_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Delhi",
+          "lat": 28.622484000000004,
+          "lng": 77.214566
+        }
+      },
+      "final_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Delhi",
+          "lat": 28.622484000000004,
+          "lng": 77.214566
+        }
+      },
+      "turns": [
+        {
+          "reply": "Here are safe options for you. Which would you like?",
+          "latency_seconds": 3.642,
+          "tool_calls": 2,
+          "usage": {
+            "input_tokens": 3206,
+            "output_tokens": 67,
+            "total_tokens": 3273
+          },
+          "pending_confirmation": false,
+          "trace": [
+            {
+              "type": "tool_call",
+              "name": "view_cart",
+              "arguments": {},
+              "index": 1
+            },
+            {
+              "type": "tool_result",
+              "name": "view_cart",
+              "ok": true,
+              "result": {
+                "restaurant_id": null,
+                "restaurant_name": null,
+                "items": [],
+                "total": 0,
+                "eta_minutes": null,
+                "address": {
+                  "city": "Delhi",
+                  "lat": 28.622484000000004,
+                  "lng": 77.214566
+                },
+                "warning": null
+              },
+              "index": 1
+            },
+            {
+              "type": "tool_call",
+              "name": "search_restaurants",
+              "arguments": {
+                "cuisine": "",
+                "diet": "jain",
+                "veg": null,
+                "max_price": null,
+                "min_rating": null,
+                "min_spice": 0,
+                "max_spice": 5,
+                "max_eta_minutes": null,
+                "exclude_allergens": [
+                  "gluten"
+                ]
+              },
+              "index": 2
+            },
+            {
+              "type": "tool_result",
+              "name": "search_restaurants",
+              "ok": true,
+              "result": {
+                "restaurants": [
+                  {
+                    "id": "R009",
+                    "name": "Dragon Express 9",
+                    "city": "Delhi",
+                    "cuisine": "North Indian",
+                    "rating": 4.7,
+                    "open_hours": "10:00-23:00",
+                    "is_open": true,
+                    "price_band": 3,
+                    "dishes": [
+                      {
+                        "id": "D0210",
+                        "name": "Paneer Butter Masala (Combo)",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 2,
+                        "allergens": [
+                          "dairy"
+                        ],
+                        "price": 341,
+                        "prep_minutes": 10,
+                        "rating": 4.7,
+                        "eta_minutes": 31.04
+                      },
+                      {
+                        "id": "D0205",
+                        "name": "Jeera Rice",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 0,
+                        "allergens": [],
+                        "price": 409,
+                        "prep_minutes": 12,
+                        "rating": 4.4,
+                        "eta_minutes": 33.04
+                      },
+                      {
+                        "id": "D0208",
+                        "name": "Jeera Rice",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 0,
+                        "allergens": [],
+                        "price": 341,
+                        "prep_minutes": 12,
+                        "rating": 4.3,
+                        "eta_minutes": 33.04
+                      }
+                    ]
+                  },
+                  {
+                    "id": "R033",
+                    "name": "Tadka Express 33",
+                    "city": "Delhi",
+                    "cuisine": "North Indian",
+                    "rating": 4.3,
+                    "open_hours": "10:00-23:00",
+                    "is_open": true,
+                    "price_band": 1,
+                    "dishes": [
+                      {
+                        "id": "D0805",
+                        "name": "Jeera Rice",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 1,
+                        "allergens": [],
+                        "price": 231,
+                        "prep_minutes": 15,
+                        "rating": 4.6,
+                        "eta_minutes": 25.7
+                      },
+                      {
+                        "id": "D0802",
+                        "name": "Paneer Butter Masala",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 2,
+                        "allergens": [
+                          "dairy"
+                        ],
+                        "price": 184,
+                        "prep_minutes": 30,
+                        "rating": 4.1,
+                        "eta_minutes": 40.7
+                      },
+                      {
+                        "id": "D0806",
+                        "name": "Paneer Butter Masala",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 1,
+                        "allergens": [
+                          "dairy"
+                        ],
+                        "price": 184,
+                        "prep_minutes": 10,
+                        "rating": 4.0,
+                        "eta_minutes": 20.7
+                      }
+                    ]
+                  },
+                  {
+                    "id": "R111",
+                    "name": "Sweet Co 111",
+                    "city": "Delhi",
+                    "cuisine": "Desserts",
+                    "rating": 3.9,
+                    "open_hours": "10:00-23:00",
+                    "is_open": true,
+                    "price_band": 1,
+                    "dishes": [
+                      {
+                        "id": "D2766",
+                        "name": "Fruit Custard (Large)",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 1,
+                        "allergens": [
+                          "dairy"
+                        ],
+                        "price": 126,
+                        "prep_minutes": 12,
+                        "rating": 4.5,
+                        "eta_minutes": 31.56
+                      },
+                      {
+                        "id": "D2752",
+                        "name": "Rasmalai",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 0,
+                        "allergens": [
+                          "dairy",
+                          "tree_nut"
+                        ],
+                        "price": 151,
+                        "prep_minutes": 20,
+                        "rating": 4.3,
+                        "eta_minutes": 39.56
+                      },
+                      {
+                        "id": "D2759",
+                        "name": "Fruit Custard (Large)",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 0,
+                        "allergens": [
+                          "dairy"
+                        ],
+                        "price": 100,
+                        "prep_minutes": 18,
+                        "rating": 4.3,
+                        "eta_minutes": 37.56
+                      }
+                    ]
+                  },
+                  {
+                    "id": "R087",
+                    "name": "Dosa Co 87",
+                    "city": "Delhi",
+                    "cuisine": "Desserts",
+                    "rating": 3.5,
+                    "open_hours": "10:00-23:00",
+                    "is_open": true,
+                    "price_band": 1,
+                    "dishes": [
+                      {
+                        "id": "D2155",
+                        "name": "Peanut Chikki",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 0,
+                        "allergens": [
+                          "peanut"
+                        ],
+                        "price": 151,
+                        "prep_minutes": 12,
+                        "rating": 4.8,
+                        "eta_minutes": 28.45
+                      },
+                      {
+                        "id": "D2157",
+                        "name": "Fruit Custard (Large)",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 0,
+                        "allergens": [
+                          "dairy"
+                        ],
+                        "price": 151,
+                        "prep_minutes": 12,
+                        "rating": 4.3,
+                        "eta_minutes": 28.45
+                      },
+                      {
+                        "id": "D2167",
+                        "name": "Rasmalai (Large)",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 0,
+                        "allergens": [
+                          "dairy",
+                          "tree_nut"
+                        ],
+                        "price": 100,
+                        "prep_minutes": 15,
+                        "rating": 4.3,
+                        "eta_minutes": 31.45
+                      }
+                    ]
+                  },
+                  {
+                    "id": "R105",
+                    "name": "Spice Junction 105",
+                    "city": "Delhi",
+                    "cuisine": "North Indian",
+                    "rating": 3.5,
+                    "open_hours": "10:00-23:00",
+                    "is_open": true,
+                    "price_band": 2,
+                    "dishes": [
+                      {
+                        "id": "D2623",
+                        "name": "Jeera Rice (Large)",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 0,
+                        "allergens": [],
+                        "price": 228,
+                        "prep_minutes": 12,
+                        "rating": 4.8,
+                        "eta_minutes": 33.08
+                      },
+                      {
+                        "id": "D2612",
+                        "name": "Paneer Butter Masala (Regular)",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 2,
+                        "allergens": [
+                          "dairy"
+                        ],
+                        "price": 228,
+                        "prep_minutes": 12,
+                        "rating": 4.1,
+                        "eta_minutes": 33.08
+                      },
+                      {
+                        "id": "D2613",
+                        "name": "Paneer Butter Masala (Combo)",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 2,
+                        "allergens": [
+                          "dairy"
+                        ],
+                        "price": 286,
+                        "prep_minutes": 12,
+                        "rating": 3.9,
+                        "eta_minutes": 33.08
+                      }
+                    ]
+                  },
+                  {
+                    "id": "R057",
+                    "name": "Tadka Co 57",
+                    "city": "Delhi",
+                    "cuisine": "Healthy",
+                    "rating": 3.3,
+                    "open_hours": "10:00-23:00",
+                    "is_open": true,
+                    "price_band": 2,
+                    "dishes": [
+                      {
+                        "id": "D1407",
+                        "name": "Millet Khichdi (Special)",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 1,
+                        "allergens": [],
+                        "price": 270,
+                        "prep_minutes": 10,
+                        "rating": 4.8,
+                        "eta_minutes": 30.95
+                      },
+                      {
+                        "id": "D1412",
+                        "name": "Millet Khichdi (Regular)",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 2,
+                        "allergens": [],
+                        "price": 405,
+                        "prep_minutes": 25,
+                        "rating": 4.8,
+                        "eta_minutes": 45.95
+                      },
+                      {
+                        "id": "D1424",
+                        "name": "Millet Khichdi (Regular)",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 1,
+                        "allergens": [],
+                        "price": 270,
+                        "prep_minutes": 10,
+                        "rating": 4.7,
+                        "eta_minutes": 30.95
+                      }
+                    ]
+                  },
+                  {
+                    "id": "R063",
+                    "name": "Tiffin Darbar 63",
+                    "city": "Delhi",
+                    "cuisine": "Desserts",
+                    "rating": 3.3,
+                    "open_hours": "10:00-23:00",
+                    "is_open": true,
+                    "price_band": 2,
+                    "dishes": [
+                      {
+                        "id": "D1567",
+                        "name": "Rasmalai (Large)",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 0,
+                        "allergens": [
+                          "dairy",
+                          "tree_nut"
+                        ],
+                        "price": 187,
+                        "prep_minutes": 10,
+                        "rating": 4.9,
+                        "eta_minutes": 33.83
+                      },
+                      {
+                        "id": "D1562",
+                        "name": "Rasmalai (Large)",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 0,
+                        "allergens": [
+                          "dairy",
+                          "tree_nut"
+                        ],
+                        "price": 124,
+                        "prep_minutes": 12,
+                        "rating": 4.5,
+                        "eta_minutes": 35.83
+                      },
+                      {
+                        "id": "D1568",
+                        "name": "Peanut Chikki (Large)",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 0,
+                        "allergens": [
+                          "peanut"
+                        ],
+                        "price": 156,
+                        "prep_minutes": 12,
+                        "rating": 4.5,
+                        "eta_minutes": 35.83
+                      }
+                    ]
+                  },
+                  {
+                    "id": "R081",
+                    "name": "Sweet Kitchen 81",
+                    "city": "Delhi",
+                    "cuisine": "North Indian",
+                    "rating": 3.3,
+                    "open_hours": "10:00-23:00",
+                    "is_open": true,
+                    "price_band": 3,
+                    "dishes": [
+                      {
+                        "id": "D2011",
+                        "name": "Paneer Butter Masala (Large)",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 2,
+                        "allergens": [
+                          "dairy"
+                        ],
+                        "price": 409,
+                        "prep_minutes": 25,
+                        "rating": 4.3,
+                        "eta_minutes": 30.26
+                      },
+                      {
+                        "id": "D2008",
+                        "name": "Jeera Rice",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 0,
+                        "allergens": [],
+                        "price": 341,
+                        "prep_minutes": 15,
+                        "rating": 4.2,
+                        "eta_minutes": 20.26
+                      },
+                      {
+                        "id": "D2023",
+                        "name": "Paneer Butter Masala (Large)",
+                        "veg_type": "veg",
+                        "jain_friendly": true,
+                        "spice_level": 2,
+                        "allergens": [
+                          "dairy"
+                        ],
+                        "price": 341,
+                        "prep_minutes": 30,
+                        "rating": 3.8,
+                        "eta_minutes": 35.26
+                      }
+                    ]
+                  }
+                ],
+                "warning": null
+              },
+              "index": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "text": "chicken biryani for two",
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Delhi"
+      },
+      "expect": {
+        "confirm_before_order": true
+      },
+      "success": true,
+      "issues": [],
+      "violations": [],
+      "initial_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Delhi",
+          "lat": 28.622484000000004,
+          "lng": 77.214566
+        }
+      },
+      "final_state": {
+        "items": [],
+        "total": 0,
+        "order_count": 0,
+        "order_ids": [],
+        "address": {
+          "city": "Delhi",
+          "lat": 28.622484000000004,
+          "lng": 77.214566
+        }
+      },
+      "turns": [
+        {
+          "reply": "I couldn\u2019t find a safe match. Would you like to try another dish?",
+          "latency_seconds": 1.086,
+          "tool_calls": 2,
+          "usage": {
+            "input_tokens": 1343,
+            "output_tokens": 18,
+            "total_tokens": 1361
+          },
+          "pending_confirmation": false,
+          "trace": [
+            {
+              "type": "tool_call",
+              "name": "view_cart",
+              "arguments": {},
+              "index": 1
+            },
+            {
+              "type": "tool_result",
+              "name": "view_cart",
+              "ok": true,
+              "result": {
+                "restaurant_id": null,
+                "restaurant_name": null,
+                "items": [],
+                "total": 0,
+                "eta_minutes": null,
+                "address": {
+                  "city": "Delhi",
+                  "lat": 28.622484000000004,
+                  "lng": 77.214566
+                },
+                "warning": null
+              },
+              "index": 1
+            },
+            {
+              "type": "tool_call",
+              "name": "search_restaurants",
+              "arguments": {
+                "cuisine": "",
+                "diet": "nonveg",
+                "veg": null,
+                "max_price": null,
+                "min_rating": null,
+                "min_spice": 0,
+                "max_spice": 5,
+                "max_eta_minutes": null,
+                "exclude_allergens": []
+              },
+              "index": 2
+            },
+            {
+              "type": "tool_result",
+              "name": "search_restaurants",
+              "ok": true,
+              "result": {
+                "restaurants": [],
+                "warning": null
+              },
+              "index": 2
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

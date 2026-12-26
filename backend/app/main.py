@@ -75,8 +75,10 @@ def create_app(database=engine, *, model_factory=create_model, mcp_url=None, ser
         defaults = {"groq": "openai/gpt-oss-20b", "gemini": "gemini-3.5-flash-lite",
                     "google": "gemini-3.5-flash-lite", "openrouter": "nvidia/nemotron-3.5-lightning:free"}
         model = os.getenv("LLM_MODEL", "").strip() or defaults.get(provider, "")
+        revision = os.getenv("VERCEL_GIT_COMMIT_SHA", "").strip().lower()
         return {"status": "ok", "provider": provider if provider in defaults else "unknown",
-                "model": model if re.fullmatch(r"[a-zA-Z0-9_./:-]{1,100}", model) else "unknown"}
+                "model": model if re.fullmatch(r"[a-zA-Z0-9_./:-]{1,100}", model) else "unknown",
+                "revision": revision if re.fullmatch(r"[0-9a-f]{40}", revision) else None}
 
     @app.exception_handler(HTTPException)
     async def handle_error(_request, exc):

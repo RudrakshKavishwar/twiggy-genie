@@ -17,6 +17,29 @@ def test_connection_retry(monkeypatch):
     assert len(calls) == 3
 
 
+def test_read_retry_only_for_idempotent_requests(monkeypatch):
+    from evals.run import retry_connection
+    monkeypatch.setattr("evals.run.time.sleep", lambda _: None)
+    calls = []
+
+    def operation():
+        calls.append(1)
+        if len(calls) < 3:
+            raise httpx.ReadError("connection closed")
+        return "ok"
+
+    assert retry_connection(operation, retry_read=True) == "ok"
+    assert len(calls) == 3
+    calls.clear()
+    try:
+        retry_connection(operation)
+    except httpx.ReadError:
+        pass
+    else:
+        assert False, "Non-idempotent requests must not be replayed after a read failure"
+    assert len(calls) == 1
+
+
 def state(items=None, total=0, orders=0):
     return {"items": items or [], "total": total, "order_count": orders, "order_ids": [],
             "address": {"city": "Pune", "lat": 18.5, "lng": 73.8}}

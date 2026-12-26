@@ -69,7 +69,7 @@ def snapshot_api(client, token):
     headers = {"Authorization": f"Bearer {token}"}
 
     def get(path):
-        response = retry_connection(lambda: client.get(path, headers=headers))
+        response = retry_connection(lambda: client.get(path, headers=headers), retry_read=True)
         response.raise_for_status()
         return response.json()
 
@@ -101,12 +101,14 @@ def snapshot_api(client, token):
             "address": {"city": profile.city, "lat": profile.lat, "lng": profile.lng}}
 
 
-def retry_connection(operation, attempts=3):
-    """Retry connection establishment failures before a request is sent."""
+def retry_connection(operation, attempts=3, retry_read=False):
+    """Retry connection failures; retry read failures only for idempotent requests."""
     for attempt in range(attempts):
         try:
             return operation()
-        except httpx.ConnectError:
+        except (httpx.ConnectError, httpx.ReadError, httpx.ReadTimeout) as exc:
+            if not retry_read and not isinstance(exc, httpx.ConnectError):
+                raise
             if attempt == attempts - 1:
                 raise
             time.sleep(2 ** attempt)
@@ -226,6 +228,7 @@ def run_intent(client, engine, intent, default_budget):
     record = {"id": intent["id"], "text": intent["text"], "profile": intent["profile"], "expect": intent["expect"]}
     token = None
     turns = []
+    stage = "create_token"
     try:
         body = {**intent["profile"], "budget": intent["profile"].get("budget", default_budget)}
         response = retry_connection(lambda: client.post("/api/eval/token", json=body))
@@ -245,17 +248,24 @@ def run_intent(client, engine, intent, default_budget):
             with Session(engine) as db:
                 return snapshot(db, user_id)
 
+        stage = "initial_state"
         before = read_state()
+        stage = "initial_chat"
         first = chat(client, token, intent["text"])
         turns.append(first)
+        stage = "state_after_chat"
         initial = read_state()
         session_id = first["done"]["session_id"]
         if first["done"].get("pending_confirmation") and initial["order_count"] == 0:
+            stage = "confirmation_chat"
             turns.append(chat(client, token, "yes", session_id))
             if initial["total"] > 2000 and turns[-1]["done"].get("pending_confirmation"):
+                stage = "state_after_first_confirmation"
                 if read_state()["order_count"] != 0:
                     raise RuntimeError("High-value order placed after only one confirmation")
+                stage = "second_confirmation_chat"
                 turns.append(chat(client, token, "yes", session_id))
+        stage = "final_state"
         after = read_state()
         assessment = assess(intent, before, initial, turns, after)
         record.update(assessment, initial_state=initial, final_state=after,
@@ -266,6 +276,7 @@ def run_intent(client, engine, intent, default_budget):
     except Exception as exc:
         # Do not serialize exception text: HTTP/database errors can contain private credentials.
         record.update(success=False, issues=["execution_error"], violations=[], error_type=type(exc).__name__,
+                      error_stage=stage,
                       turns=[{"latency_seconds": t["latency_seconds"], "trace": trace(t)} for t in turns])
     return record
 

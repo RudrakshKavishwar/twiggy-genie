@@ -8,6 +8,20 @@ from backend.app.main import create_app
 from backend.tests.test_agent import FakeModel, order_count
 
 
+def test_health_reports_public_deployment_revision(tmp_path, monkeypatch):
+    revision = "a" * 40
+    monkeypatch.setenv("VERCEL_GIT_COMMIT_SHA", revision)
+    engine = make_engine(f"sqlite:///{tmp_path / 'health.db'}")
+    initialize(engine)
+    try:
+        with TestClient(create_app(engine, model_factory=FakeModel, serverless=True)) as client:
+            assert client.get("/health").json()["revision"] == revision
+            monkeypatch.setenv("VERCEL_GIT_COMMIT_SHA", "invalid")
+            assert client.get("/health").json()["revision"] is None
+    finally:
+        engine.dispose()
+
+
 def test_serverless_upgrades_missing_bonus_tables(tmp_path):
     from sqlalchemy import inspect, text
     from backend.app.db import ensure_bonus_schema
