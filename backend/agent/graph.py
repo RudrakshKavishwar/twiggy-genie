@@ -231,7 +231,7 @@ class Turn:
             cards.append({"id": candidate.id, "name": candidate.name, "price": candidate.price,
                           "spice_level": candidate.spice_level, "eta_minutes": candidate.eta_minutes,
                           "restaurant_name": candidate.restaurant_name})
-            if len(cards) == 3:
+            if len(cards) == 12:
                 break
         return cards
 
@@ -640,7 +640,7 @@ async def browse_nonveg(turn: Turn) -> bool:
     category = r"non[ -]?veg(?:etarian)?"
     if not re.fullmatch(rf"(?:what(?:'s| is|s) (?:there|available) in {category}|"
                         rf"what {category} (?:food|dishes|options) (?:is|are) (?:there|available)|"
-                        rf"(?:show(?: me)?|list|suggest) (?:some )?{category}(?: (?:food|dishes|options))?|"
+                        rf"(?:show(?: me)?|list|suggest|order) (?:some )?{category}(?: (?:food|dishes|options))?(?: for me)?|"
                         rf"{category}(?: (?:food|dishes|options))?)", text):
         return False
     if turn.profile.diet != "nonveg" or turn.memory.limits.diet in {"veg", "jain", "eggetarian"}:
