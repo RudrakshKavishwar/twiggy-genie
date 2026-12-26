@@ -25,6 +25,13 @@ flowchart LR
 
 User records own profiles and hashed, expiring bearer tokens. Restaurants and dishes keep their original dataset identifiers. Each user has a cart record with items grouped by restaurant. The selected restaurant is the checkout target, and placing its order preserves the other groups. Orders belong to a user and retain a snapshot of the delivery address, total and individual item prices. Confirmations belong to a user and store a hash of the exact selected cart snapshot and the preview's hard restrictions. Order events record placement and cancellation. Other simulator stages and the tracking timeline are derived from persisted timestamps. The policy intersects requested restrictions with the authenticated profile. Dataset descriptions are discarded during seeding.
 
+## Trade-offs
+
+- ETA uses straight-line distance and a fixed travel speed; it is reproducible but does not account for traffic or road routes.
+- Order stages are derived from stored timestamps, so they survive serverless restarts; this is a simulator, not a courier feed.
+- Each Genie turn opens an MCP client against the same backend. This adds connection overhead but keeps the agent on the same authenticated tools used by external clients.
+- Cash, card and UPI in the web checkout are labelled demo choices. The app does not process or store a real payment.
+
 ## Confirmation and concurrency
 
 The server creates a random confirmation ID after a successful policy-checked preview. A SHA-256 hash covers the sorted item IDs, quantities, prices, restaurant, total and delivery address. The server also stores constraints and a five-minute expiry. Cart or profile changes invalidate pending confirmations. Placement rechecks all policy restrictions and the hash and requires an additional explicit acknowledgment for totals above Rs. 2000.

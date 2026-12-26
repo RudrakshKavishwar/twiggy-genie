@@ -100,6 +100,10 @@ Open http://127.0.0.1:8000/docs in your browser. Ctrl+C stops the server. If pyt
 
 A signup profile contains name, city, lat, lng, diet, allergens and budget. Set `OTP_MODE=demo` locally to display the labelled demo code. This mode sends no SMS and must not be used in production. To test without signup, run the following in a second PowerShell window:
 
+### Test web signup and login
+
+For a local browser test, start the backend with `OTP_MODE=demo` and start the web app from `web/` with `npm run dev`. Open `http://localhost:3000`, choose **Sign up**, enter an unused Indian-format test number, read the labelled demo OTP on screen, set a six-digit PIN, and complete the profile. Sign out, choose **Log in** with that same number, enter the new demo OTP and the PIN. A real deployment needs an OTP sender; the README does not publish shared login credentials. MCP reviewers can create their own independent test user with `/api/eval/token` using the command above.
+
 ```powershell
 $body = @{diet="veg"; allergens=@("peanuts"); city="Bangalore"; budget=300} | ConvertTo-Json
 $token = (Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/eval/token -ContentType application/json -Body $body).token
