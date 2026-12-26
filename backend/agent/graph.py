@@ -658,6 +658,25 @@ async def browse_nonveg(turn: Turn) -> bool:
     return True
 
 
+async def browse_dairy(turn: Turn) -> bool:
+    if not re.fullmatch(r"(?:show(?: me)?|suggest|find|list)?\s*(?:some\s+)?dairy(?:\s+(?:food|dishes|options))?",
+                        turn.text.casefold().strip().rstrip(".!?")):
+        return False
+    if "dairy" in set(turn.profile.allergens) | set(turn.memory.limits.allergens):
+        turn.answer = "Your dairy allergy prevents me from suggesting dairy dishes. Want dairy-free options?"
+        return True
+    result = await turn.model_tool("search_restaurants", {"query": ""})
+    if not result.ok:
+        turn.answer = result.data["message"]
+        return True
+    rows = [{**row, "dishes": [dish for dish in row["dishes"] if "dairy" in dish["allergens"]]}
+            for row in result.data["restaurants"]]
+    turn.remember("search_restaurants", Outcome(True, {**result.data, "restaurants": rows}))
+    turn.answer = ("Here are dairy dishes that fit your preferences. Which would you like?" if turn.safe_cards()
+                   else "I couldn't find dairy dishes that fit your preferences and budget.")
+    return True
+
+
 async def usual_recommendations(turn: Turn) -> bool:
     """Rank recent purchases, then revalidate against today's menus and restrictions."""
     if not re.search(r"\b(?:my usual|my regular|usual orders?|order again)\b", turn.text, re.IGNORECASE):
@@ -748,6 +767,8 @@ async def prepare(state: GraphState) -> GraphState:
     elif await contextual_suggestions(turn):
         pass
     elif await browse_nonveg(turn):
+        pass
+    elif await browse_dairy(turn):
         pass
     elif await usual_recommendations(turn):
         pass

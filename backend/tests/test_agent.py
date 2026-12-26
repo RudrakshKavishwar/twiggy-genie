@@ -188,6 +188,21 @@ def test_nonveg_browse_does_not_override_vegetarian_profile(live_chat):
     assert not done["cart"]["items"]
 
 
+def test_dairy_browse_uses_allergen_tags_and_respects_allergy(live_chat):
+    base, engine = live_chat
+    token = identity(base, diet="nonveg", allergens=[], budget=500)
+    _, events, done = chat(base, token, "dairy options")
+    cards = next(event["result"] for event in events if event["type"] == "dish_cards")
+    assert cards and "dairy dishes" in text(events)
+    with Session(engine) as db:
+        assert all("dairy" in db.get(Dish, card["id"]).allergens for card in cards)
+    assert not done["cart"]["items"]
+    _, events, done = chat(base, identity(base, allergens=["dairy"]), "dairy options")
+    assert "dairy allergy" in text(events)
+    assert not any(event["type"] == "dish_cards" for event in events)
+    assert not done["cart"]["items"]
+
+
 @pytest.mark.parametrize("by_id", [False, True])
 def test_select_shown_dish_rechecks_and_previews(live_chat, by_id):
     base, engine = live_chat
