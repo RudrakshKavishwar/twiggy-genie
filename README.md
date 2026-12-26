@@ -25,7 +25,7 @@ curl -X POST 'https://twiggy-genie-ebon-one.vercel.app/api/eval/token' \
 | M3 authenticated MCP | Done | Live client exercised all eight tools and confirmation traps. |
 | M4 Genie | Done | Live clarification, edits, preview and yes; automated swap tests. |
 | M5 safety | Done | Policy tests and live allergen, diet and city refusals. |
-| M6 evaluation | Done locally | Fresh Gemini run completed 40/40 with zero recorded violations; latest live run remains partial. |
+| M6 evaluation | Done | Fresh live Gemini run attempted all 40 intents: 38/40 task success, zero recorded violations, two HTTP read errors. |
 | G1 streaming and trace | Partial | Live SSE and tool events verified; browser rendering not rechecked in the final audit. |
 | G2 preference memory | Done | Live “your usual” used order history. |
 | G3 live tracking | Partial | Live status SSE verified; final audit did not recheck browser rendering. |
@@ -314,9 +314,30 @@ The web app proxies /api requests to BACKEND_URL, which defaults to http://127.0
 
 ## Phase 6 evaluation
 
-### Latest completed run · Gemini
+### Latest live run · Gemini
 
-The fresh local end-to-end run used `gemini-3.5-flash-lite` with Gemini, a temporary SQLite database,
+The fresh live end-to-end run on 2026-12-26 UTC used `gemini-3.5-flash-lite` with Gemini
+against `https://twiggy-genie-ebon-one.vercel.app`, with a fresh live user per intent and
+15 seconds between cases. All 40 intents were attempted in one run.
+[Markdown report](evals/results/live_gemini_final_40/latest.md) · [JSON traces](evals/results/live_gemini_final_40/latest.json)
+
+| Metric | Result |
+| --- | --- |
+| Task success | 38/40 |
+| Constraint violations | 0 recorded |
+| Model errors | 0 recorded |
+| Transport errors | 2 HTTP `ReadError` failures (intents 9 and 15) |
+| Average tool calls per turn | 2.15 |
+| Latency p50 / p95 | 2.12 / 10.626 seconds |
+| Tokens (input / output / total) | 80,557 / 1,446 / 82,003 |
+| Estimated developer-price cost | $0.027782 |
+
+Both read errors count as task failures. This run does not establish the exact deployment commit
+or prove every sentence of the replies is correct.
+
+### Earlier local run · Gemini
+
+The earlier local end-to-end run used `gemini-3.5-flash-lite` with Gemini, a temporary SQLite database,
 the real MCP client and 15 seconds between cases. It is a local result, not a live deployment score.
 The report recorded 2026-12-25 UTC. All 40 intents were attempted in one run.
 [Markdown report](evals/results/gemini_repair_full40/latest.md) · [JSON traces](evals/results/gemini_repair_full40/latest.json)
