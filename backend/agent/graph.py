@@ -540,7 +540,11 @@ async def select_shown_dish(turn: Turn, pending: PendingConfirmation | None) -> 
         return False
     text = " ".join(turn.text.casefold().strip().rstrip(".!").split())
     text = re.sub(r"^(?:please )?(?:add|order|get me) (?:dish )?", "", text)
+    text = re.sub(r"^(?:dish\s+)?id\s*[:#-]?\s*", "", text)
     text = re.sub(r" please$", "", text)
+    # Speech recognition can render the zero after D as the letter O.
+    if re.fullmatch(r"do\d{3}", text):
+        text = "d0" + text[2:]
     choices = [turn.memory.candidates[key] for key in turn.memory.shown_cards
                if key in turn.memory.candidates]
     matches = [dish for dish in choices if text in {dish.id.casefold(), " ".join(dish.name.casefold().split())}]

@@ -227,6 +227,18 @@ def test_select_shown_dish_rechecks_and_previews(live_chat, by_id):
         "view_cart", "get_menu", "add_to_cart", "preview_order"]
 
 
+@pytest.mark.parametrize("phrase", ["Order dish ID: {id}", "Dish ID: {id}", "order dish id do{id_tail}"])
+def test_shown_dish_id_phrases(live_chat, phrase):
+    base, _ = live_chat
+    token = identity(base, allergens=[])
+    sid, events, _ = chat(base, token, "Show dosa choices")
+    dish_id = next(event["result"][0]["id"] for event in events if event["type"] == "dish_cards")
+    message = phrase.format(id=dish_id, id_tail=dish_id[2:])
+    _, events, done = chat(base, token, message, sid)
+    assert done["pending_confirmation"], events
+    assert done["cart"]["items"][0]["dish_id"] == dish_id
+
+
 def test_order_preview_confirmation_and_session_isolation(live_chat):
     base, engine = live_chat
     token = identity(base)
