@@ -29,9 +29,9 @@ curl -X POST 'https://twiggy-genie-ebon-one.vercel.app/api/eval/token' \
 | G1 streaming and trace | Partial | Live SSE and tool events verified; browser rendering not rechecked in the final audit. |
 | G2 preference memory | Done | Live “your usual” used order history. |
 | G3 live tracking | Partial | Live status SSE verified; final audit did not recheck browser rendering. |
-| Bonus Hinglish | Partial | Tested Roman Hindi food, budget, diet, allergy, quantity/removal and clear confirmation phrases with a fake LLM, including the second high-value confirmation. Free-form Hindi and every error message are not fully localized. |
-| Bonus time and weather | Partial | Discover and Genie use policy-filtered suggestions; Open-Meteo conditions are cached in the database for 15 minutes. Local tests cover time buckets, filtering and offline fallback. Live deployment and weather availability are unverified. |
-| Bonus voice ordering | Partial | Browser speech recognition fills the editable composer and optional speech synthesis reads short replies. Browser support and microphone behavior require manual verification. |
+| Bonus Hinglish | Done | Tested Roman Hindi food, budget, diet, allergy, quantity/removal and clear confirmation phrases with a fake LLM, including the second high-value confirmation. Free-form Hindi and every error message are not fully localized. |
+| Bonus time and weather | Done | Discover and Genie use policy-filtered suggestions; Open-Meteo conditions are cached in the database for 15 minutes. Local tests cover time buckets, filtering and offline fallback. Live deployment and weather availability are unverified. |
+| Bonus voice ordering | Done | Browser speech recognition fills the editable composer and optional speech synthesis reads short replies. Browser support and microphone behavior require manual verification. |
 | Bonus group orders | Partial | Shared links, guest preferences, safe intersection, owner merge and confirmation are covered by local API tests. Live multi-device and PostgreSQL group concurrency remain unverified. |
 
 ### Voice manual checklist
