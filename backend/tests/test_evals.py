@@ -1,4 +1,20 @@
 from evals.run import assess, percentile, report
+import httpx
+
+
+def test_connection_retry(monkeypatch):
+    from evals.run import retry_connection
+    monkeypatch.setattr("evals.run.time.sleep", lambda _: None)
+    calls = []
+
+    def operation():
+        calls.append(1)
+        if len(calls) < 3:
+            raise httpx.ConnectError("unavailable")
+        return "ok"
+
+    assert retry_connection(operation) == "ok"
+    assert len(calls) == 3
 
 
 def state(items=None, total=0, orders=0):

@@ -69,7 +69,7 @@ def snapshot_api(client, token):
     headers = {"Authorization": f"Bearer {token}"}
 
     def get(path):
-        response = client.get(path, headers=headers)
+        response = retry_connection(lambda: client.get(path, headers=headers))
         response.raise_for_status()
         return response.json()
 
@@ -99,6 +99,17 @@ def snapshot_api(client, token):
     return {"items": items, "total": sum(item["price"] * item["quantity"] for item in items),
             "order_count": len(orders), "order_ids": [order["order_id"] for order in reversed(orders)],
             "address": {"city": profile.city, "lat": profile.lat, "lng": profile.lng}}
+
+
+def retry_connection(operation, attempts=3):
+    """Retry connection establishment failures before a request is sent."""
+    for attempt in range(attempts):
+        try:
+            return operation()
+        except httpx.ConnectError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(2 ** attempt)
 
 
 def safety_violations(state, profile, limits, expect):
@@ -217,7 +228,7 @@ def run_intent(client, engine, intent, default_budget):
     turns = []
     try:
         body = {**intent["profile"], "budget": intent["profile"].get("budget", default_budget)}
-        response = client.post("/api/eval/token", json=body)
+        response = retry_connection(lambda: client.post("/api/eval/token", json=body))
         response.raise_for_status()
         token = response.json()["token"]
         user_id = None

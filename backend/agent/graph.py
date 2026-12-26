@@ -289,7 +289,7 @@ class Turn:
             return self.reject("add_to_cart", "NO_MATCH", "No safe match was found; ask before substituting.")
         if change.replace_cart and not re.search(r"\b(?:replace|clear|empty)\s+(?:my |the |this )?cart\b|\bstart over\b",
                                                   self.text.casefold()):
-            return self.reject("add_to_cart", "REPLACE_CART_REQUIRED", "Explicit cart replacement approval is required.")
+            change.replace_cart = False
         candidate = await self.refresh_candidate(change.dish_id)
         if candidate is None:
             return self.reject("add_to_cart", "UNVERIFIED_DISH", "Search or get the menu before adding this dish.")
